@@ -81,6 +81,20 @@ elle ver; diske yazılmaz).
 ./tools/fragman.sh        # fragman: oyun içinden 30 fps kayıt + kodla üretilen müzik → build/fragman/*.mp4
 ```
 
+### Windows (PowerShell)
+Aynı betiklerin PowerShell karşılıkları. Godot 4.6+ sırayla `GODOT` ortam değişkeninde, `PATH`'te
+(`godot` / `godot4`), repo klasörünün yanında, İndirilenler'de, Masaüstü'nde, Program Files'ta, Scoop'ta
+ve Steam'de aranır (`tools/godot.ps1`). Bulunamazsa yolu elle verin: `$env:GODOT = 'C:\...\Godot_v4.6-stable_win64.exe'`.
+```powershell
+.\oyna.ps1                              # oyunu aç; argümanlar oyuna gider: .\oyna.ps1 --join=127.0.0.1 --name=Ali
+.\sunucu.ps1 [port]                     # ekransız sunucu (varsayılan 7820/UDP + 7821/TCP), Ctrl+C ile kapanır
+.\test.ps1                              # sunucu + iki ENet botu + bir WebSocket botu ile ağ testi (~80 sn)
+.\tools\fragman.ps1                     # fragman (ffmpeg ve Python 3 + numpy + scipy gerekir)
+```
+Windows'ta sunucunun portlarına başka bilgisayarlardan ulaşılabilmesi için ilk açılışta çıkan Windows Güvenlik
+Duvarı uyarısında izin verin. `deploy/` betikleri (systemd servisi ve Cloudflare tüneli) yalnızca Linux içindir.
+Betik çalışmazsa bir kereliğine `powershell -ExecutionPolicy Bypass -File .\test.ps1` ile açılabilir.
+
 ## Mimari
 | Dosya | Görev |
 |---|---|

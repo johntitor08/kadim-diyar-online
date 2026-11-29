@@ -2,3 +2,7 @@ root = true
 
 [*]
 charset = utf-8
+
+# Windows PowerShell 5.1, BOM'suz UTF-8 betikleri ANSI sanıp Türkçe harfleri bozar.
+[*.ps1]
+charset = utf-8-bom
