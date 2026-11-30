@@ -99,35 +99,44 @@ func _get_max_packet_size() -> int:
 	return 1 << 20
 
 
+## ENet ve WebSocket'in kendi yayını, bağlantısı kapanmakta olan eşe de göndermeye çalışıp hata basar
+## (örneğin aynı anda ayrılan iki oyuncudan birinin "ayrıldı" duyurusu ötekine). Bu yüzden yayın da
+## eşlere tek tek gönderilir ve açık olmayan bağlantı atlanır; o eş zaten birazdan düşecektir.
 func _put_packet_script(buf: PackedByteArray) -> Error:
 	enet.transfer_mode = _mode
 	enet.transfer_channel = _channel
-	if _target == 0:
-		enet.set_target_peer(0)
-		enet.put_packet(buf)
-		if not _ws_out.is_empty():
-			ws.set_target_peer(0)
-			ws.put_packet(buf)
-		return OK
-	if _target < 0:
-		var ex := -_target
-		if _ws_out.has(ex):
-			enet.set_target_peer(0)
-			enet.put_packet(buf)
-			ws.set_target_peer(-int(_ws_out[ex]))
-			ws.put_packet(buf)
+	if _target > 0:
+		if _ws_out.has(_target):
+			_send_ws(int(_ws_out[_target]), buf)
 		else:
-			enet.set_target_peer(-ex)
-			enet.put_packet(buf)
-			if not _ws_out.is_empty():
-				ws.set_target_peer(0)
-				ws.put_packet(buf)
+			_send_enet(_target, buf)
 		return OK
-	if _ws_out.has(_target):
-		ws.set_target_peer(int(_ws_out[_target]))
-		return ws.put_packet(buf)
-	enet.set_target_peer(_target)
-	return enet.put_packet(buf)
+	var ex := -_target  # 0: herkese, <0: bu eş hariç herkese
+	for id: int in _enet_ids:
+		if id != ex:
+			_send_enet(id, buf)
+	for out: int in _ws_out:
+		if out != ex:
+			_send_ws(int(_ws_out[out]), buf)
+	return OK
+
+
+func _send_enet(id: int, buf: PackedByteArray) -> void:
+	if not _enet_ids.has(id):
+		return
+	var p := enet.get_peer(id)
+	if p != null and p.get_state() == ENetPacketPeer.STATE_CONNECTED:
+		enet.set_target_peer(id)
+		enet.put_packet(buf)
+
+
+func _send_ws(wid: int, buf: PackedByteArray) -> void:
+	if not _ws_in.has(wid):
+		return
+	var p := ws.get_peer(wid)
+	if p != null and p.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		ws.set_target_peer(wid)
+		ws.put_packet(buf)
 
 
 func _set_target_peer(peer: int) -> void:
