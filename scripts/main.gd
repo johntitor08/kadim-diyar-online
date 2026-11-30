@@ -24,9 +24,11 @@ func _ready() -> void:
 	var join_address := ""
 	var foto := false
 	var fragman := false
+	var cli_name := false
 	for a in args:
 		if a.begins_with("--name="):
 			Network.local_name = a.get_slice("=", 1)
+			cli_name = true
 		elif a.begins_with("--port="):
 			port = a.get_slice("=", 1).to_int()
 		elif a.begins_with("--join="):
@@ -52,6 +54,11 @@ func _ready() -> void:
 			Network.boss_interval = maxf(a.get_slice("=", 1).to_float(), 5.0)
 		elif a.begins_with("--sure="):
 			get_tree().create_timer(a.get_slice("=", 1).to_float()).timeout.connect(get_tree().quit)
+
+	# Menu bizim alt düğümümüz, _ready'si bizden önce çalışıp isim kutusunu eski isimle doldurdu;
+	# menüden Katıl / Sunucu Kur denince de komut satırındaki isim kullanılsın.
+	if cli_name:
+		$Menu.name_edit.text = Network.local_name
 
 	if fragman:
 		add_child(preload("res://scripts/trailer.gd").new())
