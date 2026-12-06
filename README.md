@@ -81,6 +81,11 @@ Her seviyede +20 maks. can ve +4 hasar kazanılır. 5 saniye hasar almazsan can�
   (başka bölgedeki oyuncu gizlenir), oyuncunun konumunu kendisine geri göndermez; duran oyuncu konum yollamaz.
   3 oyunculu ölçümde sunucunun gönderdiği veri 44 KB/sn'den ~25 KB/sn'ye indi (`--konum-log` 2 saniyede bir
   `[Bant]` satırı yazar).
+- **ENet sıkıştırması:** masaüstü bağlantısının datagramları sıkıştırılır (range coder). Sıkıştırmasız ~1400
+  baytlık tam boy datagramlar playit tünelinde yol MTU'suna takılıp sessizce düşüyor, ENet bunları sürekli yeniden
+  gönderdiği için o oyuncunun güvenilir kanalı kilitleniyordu (iki oyuncu aynı anda girince sohbet, görev ve
+  çağrılar gelmez oluyordu). Sıkıştırmayla en büyük datagram ~1030 bayttan ~365 bayta indi. Benzetim için
+  `tools/udp_role.py` büyük datagramları düşüren bir UDP aktarıcısıdır.
 - Bir oyuncu **Sunucu Kur (Host)** der, diğerleri onun IP adresini yazıp **Katıl (Join)** der.
 - **Resmi sunucu:** `scooter-regs.tun.ply.gg:37826` (menüde hazır yazılı, **Katıl** demek yeter).
   Adres kutusuna `adres:port` yazılabilir; port yazılmazsa yandaki port kutusu kullanılır.

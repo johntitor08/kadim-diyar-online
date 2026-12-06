@@ -12,8 +12,8 @@ signal chat_received(sender: String, text: String, is_system: bool)
 signal party_invited(from_name: String)
 
 ## Protokol sürümü: RPC imzaları ya da senkronlanan alanlar değişince artır.
-const VERSION := 7          # ağ protokolü (uyumsuz istemci reddedilir)
-const GAME_VERSION := "1.5.0"
+const VERSION := 8          # ağ protokolü (uyumsuz istemci reddedilir)
+const GAME_VERSION := "1.5.1"
 const DEFAULT_PORT := 7820  # 7777 bu makinede MyCity sunucusunda
 const WS_PORT_OFFSET := 1   # tarayıcılar için WebSocket portu: DEFAULT_PORT + 1
 const MAX_PLAYERS := 16
@@ -27,6 +27,11 @@ const AUTH_ROUNDS := 2000         # sunucudaki şifre özeti tur sayısı
 const AUTH_MAX_FAILS := 5         # bu kadar yanlış denemeden sonra ...
 const AUTH_LOCK_SECONDS := 30.0   # ... hesap bu kadar saniye kilitlenir
 const MSG_WRONG_PASSWORD := "Şifre yanlış."
+## ENet datagramları sıkıştırılır (iki taraf da aynı yöntemi kullanmalı). Sıkıştırmasız tam boy
+## datagramlar (~1400 bayt) playit tünelinde yol MTU'suna takılıp sessizce düşüyordu; ENet onları
+## sonsuza dek yeniden gönderdiği için o istemcinin güvenilir kanalı kilitleniyordu (iki oyuncu
+## aynı anda girince). Sıkıştırma datagramları küçültür ve bant genişliğini de azaltır.
+const ENET_COMPRESSION := ENetConnection.COMPRESS_RANGE_CODER
 const PARTY_MAX := 4
 const PARTY_INVITE_TIME := 60.0
 const PARTY_PREFIX := "[Grup] "   # grup sohbeti göndereninin önüne eklenir (arayüz yeşil gösterir)
@@ -252,6 +257,7 @@ func host(port: int, player_name: String, dedicated := false, password := "") ->
 	var err := enet.create_server(port, MAX_PLAYERS)
 	if err != OK:
 		return err
+	enet.host.compress(ENET_COMPRESSION)
 	# Tarayıcılar UDP kullanamaz: aynı oyuna WebSocket ile (port + 1, TCP) bağlanırlar.
 	var ws := WebSocketMultiplayerPeer.new()
 	var ws_err := ws.create_server(port + WS_PORT_OFFSET)
@@ -317,6 +323,7 @@ func join(address: String, port: int, player_name: String, password := "") -> Er
 		var err := enet.create_client(address, port)
 		if err != OK:
 			return err
+		enet.host.compress(ENET_COMPRESSION)
 		multiplayer.multiplayer_peer = enet
 		address = "%s:%d" % [address, port]
 	_ensure_identity()
