@@ -29,4 +29,4 @@ systemctl --user restart "$SERVIS.service"
 echo "== Tünel adresi bekleniyor"
 sleep 20
 systemctl --user is-active "$SERVIS"
-grep -E "adres yayınlandı|UYARI" "$HOME/.local/state/$SERVIS.log" | tail -2
+grep -aE "adres yayınlandı|UYARI" "$HOME/.local/state/$SERVIS.log" | tail -2
