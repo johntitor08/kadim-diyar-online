@@ -44,6 +44,13 @@ const PORTALS := [
 	{"pos": Vector2(300, 6400), "to": "meadow", "back": "ocean"},
 ]
 const SAFE_RADIUS := 380.0
+const CAMP_SAFE_RADIUS := 420.0  # çayırdaki kamp (world.gd SAFE_RADIUS ile aynı)
+
+
+## Kamp ve bölge girişleri: canavar doğmaz, PvP yapılamaz.
+static func in_safe_area(pos: Vector2) -> bool:
+	var id := zone_at(pos)
+	return pos.distance_to(ZONES[id].entry) < (CAMP_SAFE_RADIUS if id == "meadow" else SAFE_RADIUS)
 
 static var _cache := {}
 

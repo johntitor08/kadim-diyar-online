@@ -1,7 +1,9 @@
 #!/bin/sh
-# Ağ testi: ekransız sunucu (test modu) + kendi kendine savaşan iki ENet botu ve bir WebSocket botu.
-# Botlar görev alır, ganimet toplar, eşya kuşanır, yetenek kullanır. Ardından BotBir aynı kayıt
-# anahtarıyla yeniden bağlanır; ilerlemenin ve çantanın kayıttan geldiği doğrulanır.
+# Ağ testi: ekransız sunucu (test modu) + kendi kendine savaşan üç ENet botu ve bir WebSocket botu.
+# BotIki ile BotDuello Mezarlık'ta PvP açıp birbirleriyle de dövüşür; botlar ara ara emoji atar.
+# Botlar görev alır, ganimet toplar, eşya kuşanır, yetenek kullanır. BotBir şifreli hesap açar;
+# sonra yanlış şifreyle ve şifresiz girişin reddedildiği, ardından başka bir cihaz anahtarıyla
+# doğru şifreyle girince ilerlemenin ve çantanın hesaptan geldiği doğrulanır.
 D="$(dirname "$(readlink -f "$0")")"
 G="flatpak run org.godotengine.Godot --headless --path $D"
 PORT=7826
@@ -11,18 +13,22 @@ KAYIT_DOSYA="$HOME/.var/app/org.godotengine.Godot/data/godot/app_userdata/Kadim 
 TMP="$(mktemp -d)"
 trap 'pkill -f "^/app/bin/godot-bin.*--port=$PORT"; pkill -f "^/app/bin/godot-bin.*127.0.0.1:$WS_PORT"; rm -rf "$TMP"; rm -f "$KAYIT_DOSYA"' EXIT
 
-timeout 110 $G -- --server --port=$PORT --kayit=user://test_kayit_$PORT.json --test-modu --boss-sure=8 --bolge-boss-sure=10 --sure=72 > "$TMP/sunucu.log" 2>&1 &
+timeout 125 $G -- --server --port=$PORT --kayit=user://test_kayit_$PORT.json --test-modu --boss-sure=8 --bolge-boss-sure=10 --sure=84 > "$TMP/sunucu.log" 2>&1 &
 PS=$!
 sleep 3
-timeout 55 $G -- --join=127.0.0.1 --port=$PORT --bot --name=BotBir --key=${RUN}bir --sure=38 > "$TMP/bot1.log" 2>&1 &
+timeout 55 $G -- --join=127.0.0.1 --port=$PORT --bot --name=BotBir --key=${RUN}bir --sifre=gizli123 --sure=38 > "$TMP/bot1.log" 2>&1 &
 P1=$!
-timeout 55 $G -- --join=127.0.0.1 --port=$PORT --bot --bot-bolge=graveyard --name=BotIki --key=${RUN}iki --sure=38 > "$TMP/bot2.log" 2>&1 &
+timeout 55 $G -- --join=127.0.0.1 --port=$PORT --bot --bot-bolge=graveyard --bot-pvp --name=BotIki --key=${RUN}iki --sure=38 > "$TMP/bot2.log" 2>&1 &
 P2=$!
+timeout 55 $G -- --join=127.0.0.1 --port=$PORT --bot --bot-bolge=graveyard --bot-pvp --name=BotDuello --key=${RUN}duello --sure=38 > "$TMP/bot4.log" 2>&1 &
+P4=$!
 timeout 55 $G -- --join=ws://127.0.0.1:$WS_PORT --bot --bot-bolge=volcano --name=BotWeb --key=${RUN}web --sure=38 > "$TMP/bot3.log" 2>&1 &
 P3=$!
-wait $P1 $P2 $P3
+wait $P1 $P2 $P3 $P4
 sleep 2
-timeout 40 $G -- --join=127.0.0.1 --port=$PORT --bot --name=BotBir --key=${RUN}bir --sure=12 > "$TMP/bot1b.log" 2>&1
+timeout 20 $G -- --join=127.0.0.1 --port=$PORT --bot --name=BotBir --key=${RUN}bir --sifre=yanlis --sure=4 > "$TMP/bot1c.log" 2>&1
+timeout 20 $G -- --join=127.0.0.1 --port=$PORT --bot --name=botbir --key=${RUN}dort --sure=4 > "$TMP/bot1d.log" 2>&1
+timeout 40 $G -- --join=127.0.0.1 --port=$PORT --bot --name=BotBir --key=${RUN}baska --sifre=gizli123 --sure=12 > "$TMP/bot1b.log" 2>&1
 wait $PS
 
 FAIL=0
@@ -47,7 +53,10 @@ kontrol "eşya kuşanıldı"               "\[Kuşan\] Bot"         "$TMP/sunucu
 kontrol "yetenek kullanıldı (Kasırga)" "\[Yetenek\] Bot.*Kasırga" "$TMP/sunucu.log"
 kontrol "diğer oyuncunun hareketi istemciye ulaştı" "\[Senkron\] Bot.* hareket ederken görüldü" "$TMP/bot1.log"
 kontrol "diğer oyuncunun hareketi WebSocket istemcisine ulaştı" "\[Senkron\] Bot.* hareket ederken görüldü" "$TMP/bot3.log"
-kontrol "çevrimiçi sayısı sunucudan geldi (3 oyuncu)" "\[Çevrimiçi\] 3" "$TMP/bot1.log"
+kontrol "çevrimiçi sayısı sunucudan geldi (4 oyuncu)" "\[Çevrimiçi\] 4" "$TMP/bot1.log"
+kontrol "emoji diğer oyunculara ulaştı" "\[Emoji\] Bot\(Iki\|Web\|Duello\)" "$TMP/bot1.log"
+kontrol "PvP açıldı"                   "\[PvP\] BotIki PvP açtı" "$TMP/sunucu.log"
+kontrol "PvP düellosu sonuçlandı"      "\[PvP\] Bot\(Iki\|Duello\) yendi" "$TMP/sunucu.log"
 kontrol "boss duyurusu istemciye ulaştı" "Kadim Dev .* uyandı" "$TMP/bot1.log"
 kontrol "portal: Mezarlık'a geçildi"   "\[Bölge\] BotIki → Unutulmuş Mezarlık" "$TMP/sunucu.log"
 kontrol "portal: Volkan'a geçildi (WebSocket botu)" "\[Bölge\] BotWeb → Kızıl Volkan" "$TMP/sunucu.log"
@@ -55,6 +64,10 @@ kontrol "Mezarlık'ta canavar avlandı"  "\[Av\] .*(Unutulmuş Mezarlık)" "$TMP
 kontrol "Ejderha Volkan'da uyandı"     "\[Boss\] Ejderha" "$TMP/sunucu.log"
 kontrol "marketten eşya alındı"        "\[Market\] Bot.* aldı" "$TMP/sunucu.log"
 kontrol "ayrılma sunucuda görüldü"     "oyundan ayrıldı"       "$TMP/sunucu.log"
+kontrol "şifreli hesap oluşturuldu"     "\[Hesap\] BotBir oluşturuldu" "$TMP/sunucu.log"
+kontrol "yanlış şifre reddedildi"      "\[Hesap\] Giriş reddedildi: Şifre yanlış" "$TMP/bot1c.log"
+kontrol "hesaplı isim şifresiz alınamadı" "\[Hesap\] Giriş reddedildi: .*şifreli bir hesap" "$TMP/bot1d.log"
+kontrol "başka cihazdan şifreyle girildi" "\[Hesap\] BotBir giriş yaptı" "$TMP/sunucu.log"
 kontrol "ilerleme ve çanta kayıttan geri yüklendi" "\[Kayıt\] BotBir yüklendi: seviye .* eşya" "$TMP/sunucu.log"
 grep -h "\[Kayıt\] BotBir yüklendi" "$TMP/sunucu.log" | sed 's/^/      /'
 grep -hc "\[Ganimet\]" "$TMP/sunucu.log" | sed 's/^/      ganimet sayısı: /'

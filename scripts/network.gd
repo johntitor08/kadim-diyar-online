@@ -11,7 +11,8 @@ signal player_left(id: int)
 signal chat_received(sender: String, text: String, is_system: bool)
 
 ## Protokol sürümü: RPC imzaları ya da senkronlanan alanlar değişince artır.
-const VERSION := 5
+const VERSION := 6          # ağ protokolü (uyumsuz istemci reddedilir)
+const GAME_VERSION := "1.4.0"
 const DEFAULT_PORT := 7820  # 7777 bu makinede MyCity sunucusunda
 const WS_PORT_OFFSET := 1   # tarayıcılar için WebSocket portu: DEFAULT_PORT + 1
 const MAX_PLAYERS := 16
@@ -21,6 +22,10 @@ const WEB_AUTO_ADDRESS := "Otomatik"
 const IDENTITY_PATH := "user://kimlik.cfg"
 const DualPeer := preload("res://scripts/dual_peer.gd")
 const Look := preload("res://scripts/look.gd")
+const AUTH_ROUNDS := 2000         # sunucudaki şifre özeti tur sayısı
+const AUTH_MAX_FAILS := 5         # bu kadar yanlış denemeden sonra ...
+const AUTH_LOCK_SECONDS := 30.0   # ... hesap bu kadar saniye kilitlenir
+const MSG_WRONG_PASSWORD := "Şifre yanlış."
 
 var player_names: Dictionary = {}  # peer_id -> isim (yalnızca sunucuda dolu)
 var player_keys: Dictionary = {}   # peer_id -> kayıt anahtarı (yalnızca sunucuda dolu)
@@ -30,9 +35,16 @@ var local_look: Dictionary = {}
 var is_dedicated := false
 var bot_mode := false  # test için: oyuncu kendi kendine savaşır
 var bot_zone := ""      # test botu bu bölgeye geçip orada avlanır
+var bot_pvp := false    # --bot-pvp: test botu PvP açar ve yakındaki PvP oyuncusuna saldırır
 
 ## Bu cihazın kimliği: sunucu ilerlemeyi (seviye, altın, eşya) bu anahtarla saklar.
 var client_key := ""
+var local_auth := ""        # şifre ön özeti (password_digest) ya da "" (şifresiz oyun)
+var remember_password := true
+var saved_auth := ""        # "Beni hatırla": kimlik.cfg'deki ön özet ...
+var saved_auth_name := ""   # ... ve hangi isim için olduğu
+var accounts = null         # sunucu: hesapları tutan SaveStore (world.gd atar)
+var _login_fails := {}      # sunucu: küçük harf isim -> [yanlış deneme, kilit bitişi]
 var key_from_cli := false  # --key= ile verildiyse diske yazılmaz
 ## Sunucu ayarları (komut satırından değiştirilebilir)
 var save_path := "user://kayit.json"
@@ -50,6 +62,8 @@ func _ready() -> void:
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
 	local_look = Look.random_look()
 	_load_identity()
+	# Ortak arayüz teması: hiçbir arayüz düğümü oluşmadan önce (autoload) uygulanmalı.
+	preload("res://scripts/ui_theme.gd").apply(ThemeDB.get_default_theme())
 
 
 func _exit_tree() -> void:
@@ -77,6 +91,8 @@ func _load_identity() -> void:
 	var saved_name := str(cfg.get_value("kimlik", "isim", ""))
 	if not saved_name.is_empty():
 		local_name = _sanitize_name(saved_name)
+	saved_auth = str(cfg.get_value("kimlik", "sifre_ozet", ""))
+	saved_auth_name = str(cfg.get_value("kimlik", "sifre_isim", ""))
 	var saved_look = cfg.get_value("kimlik", "gorunum", {})
 	if saved_look is Dictionary and not saved_look.is_empty():
 		local_look = Look.sanitize(saved_look)
@@ -99,7 +115,102 @@ func save_identity() -> void:
 		cfg.set_value("kimlik", "anahtar", client_key)
 	cfg.set_value("kimlik", "isim", local_name)
 	cfg.set_value("kimlik", "gorunum", Look.sanitize(local_look))
+	if _valid_auth(saved_auth):
+		cfg.set_value("kimlik", "sifre_ozet", saved_auth)
+		cfg.set_value("kimlik", "sifre_isim", saved_auth_name)
+	else:
+		if cfg.has_section_key("kimlik", "sifre_ozet"):
+			cfg.erase_section_key("kimlik", "sifre_ozet")
+		if cfg.has_section_key("kimlik", "sifre_isim"):
+			cfg.erase_section_key("kimlik", "sifre_isim")
 	cfg.save(IDENTITY_PATH)
+
+
+# --- Şifreli hesaplar ---
+# İstemci şifrenin kendisini göndermez: isimle tuzlanmış SHA-256 ön özetini gönderir.
+# Sunucu bu ön özeti hesaba özel rastgele tuzla AUTH_ROUNDS tur daha özetleyip saklar;
+# kayıt dosyası ele geçse de şifre ya da gönderilecek ön özet doğrudan okunamaz.
+
+static func password_digest(player_name: String, password: String) -> String:
+	return ("kadim-diyar:%s:%s" % [player_name.to_lower(), password]).sha256_text()
+
+
+## Menü/komut satırı: şifre boşsa ve bu isim için hatırlanan bir ön özet varsa o kullanılır.
+func set_password(player_name: String, password: String) -> void:
+	var n := _sanitize_name(player_name)
+	if not password.is_empty():
+		local_auth = password_digest(n, password)
+	elif saved_auth_name.to_lower() == n.to_lower() and _valid_auth(saved_auth):
+		local_auth = saved_auth
+	else:
+		local_auth = ""
+
+
+func has_saved_password(player_name: String) -> bool:
+	return _valid_auth(saved_auth) and saved_auth_name.to_lower() == _sanitize_name(player_name).to_lower()
+
+
+func forget_password() -> void:
+	saved_auth = ""
+	saved_auth_name = ""
+	save_identity()
+
+
+func _valid_auth(auth: String) -> bool:
+	return auth.length() == 64 and auth.is_valid_hex_number()
+
+
+func _slow_hash(salt: String, auth: String) -> String:
+	var h := (salt + auth).sha256_buffer()
+	var salt_bytes := salt.to_utf8_buffer()
+	for i in AUTH_ROUNDS:
+		var ctx := HashingContext.new()
+		ctx.start(HashingContext.HASH_SHA256)
+		ctx.update(h)
+		ctx.update(salt_bytes)
+		h = ctx.finish()
+	return h.hex_encode()
+
+
+## Sunucu: girişi denetler. {"error": metin} ya da {"key": kayıt anahtarı, "note": oyuncuya bilgi}.
+func _login(player_name: String, key: String, auth: String) -> Dictionary:
+	var name_l := player_name.to_lower()
+	var acc: Dictionary = accounts.get_account(name_l) if accounts != null else {}
+	var now := Time.get_unix_time_from_system()
+	if not acc.is_empty():
+		if auth.is_empty():
+			return {"error": "\"%s\" şifreli bir hesap. Şifreni gir ya da başka bir isim seç." % player_name}
+		var fail: Array = _login_fails.get(name_l, [0, 0.0])
+		if now < float(fail[1]):
+			return {"error": "Çok fazla yanlış deneme. %d sn sonra yeniden dene." % ceili(float(fail[1]) - now)}
+		if not _valid_auth(auth) or _slow_hash(str(acc.get("salt", "")), auth) != str(acc.get("hash", "")):
+			fail[0] = int(fail[0]) + 1
+			if int(fail[0]) >= AUTH_MAX_FAILS:
+				fail = [0, now + AUTH_LOCK_SECONDS]
+			_login_fails[name_l] = fail
+			print("[Hesap] %s: şifre yanlış" % player_name)
+			return {"error": MSG_WRONG_PASSWORD}
+		_login_fails.erase(name_l)
+		if player_keys.values().has(str(acc.get("key", ""))):
+			return {"error": "Bu hesap zaten oyunda."}
+		print("[Hesap] %s giriş yaptı" % player_name)
+		return {"key": str(acc.get("key", "")), "note": "Hesabına giriş yapıldı."}
+	var bound: String = accounts.account_of_key(key) if accounts != null and _valid_key(key) else ""
+	if auth.is_empty():
+		if bound != "":
+			# Cihazın ilerlemesi bir hesaba taşınmış: şifresiz isimle o ilerleme kullanılamaz.
+			return {"key": "", "note": "Bu cihazın ilerlemesi \"%s\" hesabında. Kaydetmek için o hesapla gir; şimdilik misafirsin." % bound}
+		return {"key": key if _valid_key(key) else ""}
+	if not _valid_auth(auth):
+		return {"error": "Geçersiz şifre."}
+	# Yeni hesap: cihazın mevcut ilerlemesi (başka hesaba bağlı değilse) hesaba taşınır.
+	var acc_key := key if _valid_key(key) and bound == "" else _random_key()
+	var salt := _random_key()
+	accounts.put_account(name_l, {"name": player_name, "salt": salt, "hash": _slow_hash(salt, auth),
+		"key": acc_key, "created": int(now)})
+	accounts.flush()
+	print("[Hesap] %s oluşturuldu" % player_name)
+	return {"key": acc_key, "note": "Hesap oluşturuldu. Bir dahaki girişte aynı isim ve şifreyi kullan."}
 
 
 func _random_key() -> String:
@@ -123,7 +234,7 @@ func _valid_key(key: String) -> bool:
 
 # --- Sunucu kur / katıl ---
 
-func host(port: int, player_name: String, dedicated := false) -> Error:
+func host(port: int, player_name: String, dedicated := false, password := "") -> Error:
 	var enet := ENetMultiplayerPeer.new()
 	var err := enet.create_server(port, MAX_PLAYERS)
 	if err != OK:
@@ -148,11 +259,19 @@ func host(port: int, player_name: String, dedicated := false) -> Error:
 	game_started.emit()
 	if not dedicated:
 		local_name = _sanitize_name(player_name)
+		set_password(local_name, password)
 		_ensure_identity()
+		var login := _login(local_name, client_key, local_auth)
+		if login.has("error"):
+			leave(login.error)
+			return ERR_UNAUTHORIZED
+		_remember_login()
 		player_names[1] = local_name
-		player_keys[1] = client_key
+		player_keys[1] = login.key
 		player_looks[1] = Look.sanitize(local_look)
 		player_registered.emit(1, local_name)
+		if login.has("note"):
+			_login_note.call_deferred(login.note)
 	return OK
 
 
@@ -167,9 +286,10 @@ func split_address(address: String, default_port: int) -> Array:
 	return [address, default_port]
 
 
-func join(address: String, port: int, player_name: String) -> Error:
+func join(address: String, port: int, player_name: String, password := "") -> Error:
 	address = address.strip_edges()
 	local_name = _sanitize_name(player_name)
+	set_password(local_name, password)
 	if is_web() or address.begins_with("ws://") or address.begins_with("wss://"):
 		var ws := WebSocketMultiplayerPeer.new()
 		var ws_err := ws.create_client(address)
@@ -208,7 +328,7 @@ func leave(reason := "") -> void:
 func _on_connected_to_server() -> void:
 	print("[Ağ] Sunucuya bağlanıldı. ID: %d" % multiplayer.get_unique_id())
 	game_started.emit()
-	_register.rpc_id(1, local_name, client_key, VERSION, Look.sanitize(local_look))
+	_register.rpc_id(1, local_name, client_key, VERSION, Look.sanitize(local_look), local_auth)
 
 
 func _on_connection_failed() -> void:
@@ -238,7 +358,7 @@ func _on_peer_disconnected(id: int) -> void:
 
 ## Eski sürümler görünüm göndermez; varsayılan değer sayesinde sürüm uyarısını yine de alırlar.
 @rpc("any_peer", "reliable")
-func _register(player_name: String, key: String, version: int, look: Dictionary = {}) -> void:
+func _register(player_name: String, key: String, version: int, look: Dictionary = {}, auth: String = "") -> void:
 	if not multiplayer.is_server():
 		return
 	var id := multiplayer.get_remote_sender_id()
@@ -248,9 +368,16 @@ func _register(player_name: String, key: String, version: int, look: Dictionary 
 		print("[Ağ] Peer %d reddedildi: sürüm %d (sunucu %d)" % [id, version, VERSION])
 		_rejected.rpc_id(id, "Sürüm uyumsuz: oyunun güncel sürümünü indir (sunucu v%d, sen v%d)." % [VERSION, version])
 		return
-	player_names[id] = _sanitize_name(player_name)
-	player_keys[id] = key if _valid_key(key) else ""
+	player_name = _sanitize_name(player_name)
+	var login := _login(player_name, key, auth)
+	if login.has("error"):
+		print("[Ağ] Peer %d (%s) reddedildi: %s" % [id, player_name, login.error])
+		_rejected.rpc_id(id, login.error)
+		return
+	player_names[id] = player_name
+	player_keys[id] = login.key
 	player_looks[id] = Look.sanitize(look)
+	_login_ok.rpc_id(id, login.get("note", ""))
 	var dual := multiplayer.multiplayer_peer as DualPeer
 	var via := " (tarayıcı)" if dual != null and dual.is_web_peer(id) else ""
 	print("[Ağ] %s kaydoldu%s." % [player_names[id], via])
@@ -260,7 +387,34 @@ func _register(player_name: String, key: String, version: int, look: Dictionary 
 
 @rpc("authority", "reliable")
 func _rejected(reason: String) -> void:
+	print("[Hesap] Giriş reddedildi: %s" % reason)
+	if reason == MSG_WRONG_PASSWORD and has_saved_password(local_name):
+		forget_password()
 	leave(reason)
+
+
+## Sunucu girişi kabul etti: "Beni hatırla" açıksa ön özet saklanır.
+@rpc("authority", "reliable")
+func _login_ok(note: String) -> void:
+	_remember_login()
+	if not note.is_empty():
+		_login_note(note)
+
+
+func _remember_login() -> void:
+	if local_auth.is_empty() or bot_mode:
+		return
+	if remember_password:
+		saved_auth = local_auth
+		saved_auth_name = local_name
+		save_identity()
+	elif has_saved_password(local_name):
+		forget_password()
+
+
+func _login_note(note: String) -> void:
+	print("[Hesap] %s" % note)
+	chat_received.emit("", note, true)
 
 
 # --- Sohbet ---
@@ -303,9 +457,14 @@ var online_count := -1
 var _online_acc := 0.0
 
 
+var _bw_acc := 0.0
+
+
 func _process(delta: float) -> void:
 	if not multiplayer.has_multiplayer_peer() or not multiplayer.is_server() or not is_online():
 		return
+	if pos_log:
+		_log_bandwidth(delta)
 	_online_acc += delta
 	if _online_acc < 1.0:
 		return
@@ -318,6 +477,22 @@ func _process(delta: float) -> void:
 		if not p.is_queued_for_deletion():
 			n += 1
 	_online_count.rpc(n)
+
+
+## --konum-log: sunucunun ENet üzerinden saniyede gönderdiği/aldığı bayt (senkron ölçümü).
+func _log_bandwidth(delta: float) -> void:
+	_bw_acc += delta
+	if _bw_acc < 2.0:
+		return
+	var enet: ENetMultiplayerPeer = multiplayer.multiplayer_peer.enet if multiplayer.multiplayer_peer is DualPeer \
+		else multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if enet == null or enet.host == null:
+		return
+	var sent := enet.host.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA)
+	var recv := enet.host.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA)
+	print("[Bant] gonderilen=%d B/sn alinan=%d B/sn dusman=%d" % [int(sent / _bw_acc), int(recv / _bw_acc),
+		get_tree().get_nodes_in_group("enemies").size()])
+	_bw_acc = 0.0
 
 
 @rpc("authority", "call_local", "unreliable_ordered")

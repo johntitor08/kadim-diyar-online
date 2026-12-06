@@ -1,7 +1,8 @@
-﻿# Ağ testi (Windows): ekransız sunucu (test modu) + kendi kendine savaşan iki ENet botu ve bir WebSocket botu.
-# Botlar görev alır, ganimet toplar, eşya kuşanır, yetenek kullanır. Ardından BotBir aynı kayıt
-# anahtarıyla yeniden bağlanır; ilerlemenin ve çantanın kayıttan geldiği doğrulanır. test.sh'nin karşılığıdır.
-# Kullanım: .\test.ps1   (~80 sn; başarıda 0, başarısızlıkta 1 ile çıkar)
+﻿# Ağ testi (Windows): ekransız sunucu (test modu) + kendi kendine savaşan üç ENet botu ve bir WebSocket botu.
+# Botlar görev alır, ganimet toplar, eşya kuşanır, yetenek kullanır, emoji atar; BotIki ile BotDuello
+# Mezarlık'ta PvP'de dövüşür. BotBir şifreli hesap açar; yanlış şifre ve şifresiz giriş reddedilir,
+# başka cihaz anahtarıyla doğru şifreyle girince ilerleme hesaptan gelir. test.sh'nin karşılığıdır.
+# Kullanım: .\test.ps1   (~100 sn; başarıda 0, başarısızlıkta 1 ile çıkar)
 . "$PSScriptRoot\tools\godot.ps1"
 $ErrorActionPreference = 'Stop'
 $D = $PSScriptRoot
@@ -49,19 +50,24 @@ function Read-Log([string]$ad) {
 $FAIL = 0
 try {
 	$ps = Start-Godot 'sunucu' @('--server', "--port=$PORT", "--kayit=user://test_kayit_$PORT.json", '--test-modu',
-		'--boss-sure=8', '--bolge-boss-sure=10', '--sure=72')
+		'--boss-sure=8', '--bolge-boss-sure=10', '--sure=84')
 	Start-Sleep -Seconds 3
-	$p1 = Start-Godot 'bot1' @('--join=127.0.0.1', "--port=$PORT", '--bot', '--name=BotBir', "--key=${RUN}bir", '--sure=38')
-	$p2 = Start-Godot 'bot2' @('--join=127.0.0.1', "--port=$PORT", '--bot', '--bot-bolge=graveyard', '--name=BotIki', "--key=${RUN}iki", '--sure=38')
+	$p1 = Start-Godot 'bot1' @('--join=127.0.0.1', "--port=$PORT", '--bot', '--name=BotBir', "--key=${RUN}bir", '--sifre=gizli123', '--sure=38')
+	$p2 = Start-Godot 'bot2' @('--join=127.0.0.1', "--port=$PORT", '--bot', '--bot-bolge=graveyard', '--bot-pvp', '--name=BotIki', "--key=${RUN}iki", '--sure=38')
+	$p4 = Start-Godot 'bot4' @('--join=127.0.0.1', "--port=$PORT", '--bot', '--bot-bolge=graveyard', '--bot-pvp', '--name=BotDuello', "--key=${RUN}duello", '--sure=38')
 	$p3 = Start-Godot 'bot3' @("--join=ws://127.0.0.1:$WS_PORT", '--bot', '--bot-bolge=volcano', '--name=BotWeb', "--key=${RUN}web", '--sure=38')
-	foreach ($p in $p1, $p2, $p3) { Wait-Godot $p 55 }
+	foreach ($p in $p1, $p2, $p3, $p4) { Wait-Godot $p 55 }
 	Start-Sleep -Seconds 2
-	$p1b = Start-Godot 'bot1b' @('--join=127.0.0.1', "--port=$PORT", '--bot', '--name=BotBir', "--key=${RUN}bir", '--sure=12')
+	$p1c = Start-Godot 'bot1c' @('--join=127.0.0.1', "--port=$PORT", '--bot', '--name=BotBir', "--key=${RUN}bir", '--sifre=yanlis', '--sure=4')
+	Wait-Godot $p1c 20
+	$p1d = Start-Godot 'bot1d' @('--join=127.0.0.1', "--port=$PORT", '--bot', '--name=botbir', "--key=${RUN}dort", '--sure=4')
+	Wait-Godot $p1d 20
+	$p1b = Start-Godot 'bot1b' @('--join=127.0.0.1', "--port=$PORT", '--bot', '--name=BotBir', "--key=${RUN}baska", '--sifre=gizli123', '--sure=12')
 	Wait-Godot $p1b 40
-	Wait-Godot $ps 110
+	Wait-Godot $ps 125
 
 	$log = @{}
-	foreach ($ad in 'sunucu', 'bot1', 'bot2', 'bot3', 'bot1b') { $log[$ad] = Read-Log $ad }
+	foreach ($ad in 'sunucu', 'bot1', 'bot2', 'bot3', 'bot4', 'bot1b', 'bot1c', 'bot1d') { $log[$ad] = Read-Log $ad }
 	function Test-Kontrol([string]$aciklama, [string]$desen, [string]$ad) {
 		# -cmatch: grep gibi büyük/küçük harf duyarlı
 		if ($log[$ad] -cmatch $desen) { Write-Host "OK    $aciklama" } else { Write-Host "HATA  $aciklama"; $script:FAIL = 1 }
@@ -84,7 +90,10 @@ try {
 	Test-Kontrol 'yetenek kullanıldı (Kasırga)' '\[Yetenek\] Bot.*Kasırga' 'sunucu'
 	Test-Kontrol 'diğer oyuncunun hareketi istemciye ulaştı' '\[Senkron\] Bot.* hareket ederken görüldü' 'bot1'
 	Test-Kontrol 'diğer oyuncunun hareketi WebSocket istemcisine ulaştı' '\[Senkron\] Bot.* hareket ederken görüldü' 'bot3'
-	Test-Kontrol 'çevrimiçi sayısı sunucudan geldi (3 oyuncu)' '\[Çevrimiçi\] 3' 'bot1'
+	Test-Kontrol 'çevrimiçi sayısı sunucudan geldi (4 oyuncu)' '\[Çevrimiçi\] 4' 'bot1'
+	Test-Kontrol 'emoji diğer oyunculara ulaştı' '\[Emoji\] Bot(Iki|Web|Duello)' 'bot1'
+	Test-Kontrol 'PvP açıldı'                   '\[PvP\] BotIki PvP açtı' 'sunucu'
+	Test-Kontrol 'PvP düellosu sonuçlandı'      '\[PvP\] Bot(Iki|Duello) yendi' 'sunucu'
 	Test-Kontrol 'boss duyurusu istemciye ulaştı' 'Kadim Dev .* uyandı' 'bot1'
 	Test-Kontrol "portal: Mezarlık'a geçildi"   '\[Bölge\] BotIki → Unutulmuş Mezarlık' 'sunucu'
 	Test-Kontrol "portal: Volkan'a geçildi (WebSocket botu)" '\[Bölge\] BotWeb → Kızıl Volkan' 'sunucu'
@@ -92,6 +101,10 @@ try {
 	Test-Kontrol "Ejderha Volkan'da uyandı"     '\[Boss\] Ejderha' 'sunucu'
 	Test-Kontrol 'marketten eşya alındı'        '\[Market\] Bot.* aldı' 'sunucu'
 	Test-Kontrol 'ayrılma sunucuda görüldü'     'oyundan ayrıldı' 'sunucu'
+	Test-Kontrol 'şifreli hesap oluşturuldu'     '\[Hesap\] BotBir oluşturuldu' 'sunucu'
+	Test-Kontrol 'yanlış şifre reddedildi'      '\[Hesap\] Giriş reddedildi: Şifre yanlış' 'bot1c'
+	Test-Kontrol 'hesaplı isim şifresiz alınamadı' '\[Hesap\] Giriş reddedildi: .*şifreli bir hesap' 'bot1d'
+	Test-Kontrol 'başka cihazdan şifreyle girildi' '\[Hesap\] BotBir giriş yaptı' 'sunucu'
 	Test-Kontrol 'ilerleme ve çanta kayıttan geri yüklendi' '\[Kayıt\] BotBir yüklendi: seviye .* eşya' 'sunucu'
 
 	$satirlar = $log['sunucu'] -split "\r?\n"

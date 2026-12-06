@@ -116,6 +116,18 @@ func _ready() -> void:
 	_anim = randf() * 10.0
 
 
+## Bant genişliği: canavar yalnızca aynı bölgedeki oyunculara gönderilir (başka bölgeye geçen
+## oyuncuda düğüm silinir, geri dönünce güncel hâliyle yeniden oluşur). Spawner düğümü ağaca
+## girerken görünürlüğe baktığından filtre ağaca eklemeden önce (sunucuda) kurulmalı.
+func add_zone_filter() -> void:
+	$EnemySync.add_visibility_filter(_visible_to)
+
+
+func _visible_to(peer: int) -> bool:
+	var p := get_node_or_null("../../Players/%d" % peer)
+	return p != null and Zones.zone_at(p.sync_pos) == zone
+
+
 func _physics_process(delta: float) -> void:
 	if multiplayer.is_server():
 		_server_ai(delta)

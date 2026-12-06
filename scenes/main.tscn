@@ -249,6 +249,7 @@ theme_override_font_sizes/font_size = 12
 text = "WASD / oklar / sağ tık basılı: hareket   •   Sol tık / Boşluk: saldırı
 E / Shift / R: yetenekler   •   Q: iksir   •   I: çanta   •   N: dünya haritası
 B: tüccar   •   F: Kâhin'den görev   •   Enter: sohbet   •   M: ses
+1–9: emoji   •   P: PvP aç/kapa (kamp dışında, iki taraf da açıksa)   •   H: bu yardımı gizle
 Yol uçlarındaki portallar: Mezarlık (doğu), Buzul (kuzey), Volkan (güney), Okyanus (batı)"
 horizontal_alignment = 2
 

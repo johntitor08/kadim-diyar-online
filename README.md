@@ -13,6 +13,8 @@ Godot 4.6 ile yapılmış, 2D yukarıdan bakışlı çok oyunculu aksiyon RPG.
 - **Q**: iksir iç (azami canın %40'ı, 6 sn bekleme), **B**: kamptaki tüccardan iksir al (30 altın, en çok 5)
 - **I**: çanta, **F**: Kâhin'den görev al / teslim et, **N**: dünya haritası
 - **Enter**: sohbet (Esc: iptal), **M**: sesi aç/kapat
+- **1–9**: emoji (👋 😀 😂 😍 😢 😡 👍 🔥 🎉), karakterin üstünde balon olarak herkese görünür
+- **P**: PvP aç/kapa, **H**: tuş yardımını aç/kapa
 
 Kamptan uzaklaştıkça canavarlar güçlenir: Balçık → Kurt → Ork.
 Bir canavar öldüğünde 600 px yakınındaki herkes XP ve altın kazanır, yani grup halinde oynamak avantajlıdır.
@@ -38,10 +40,22 @@ Her seviyede +20 maks. can ve +4 hasar kazanılır. 5 saniye hasar almazsan can�
 - **Kadim Dev (boss):** her 4 dakikada bir haritanın bir köşesinde uyanır ve sohbette duyurulur.
   1200 can, vuruşu çevresindeki herkese işler; yenince yakındaki herkes 400 XP, ~300 altın ve kesin bir
   Nadir/Efsanevi eşya alır.
-- **Kayıt:** seviye, XP, altın, iksir, çanta, kuşanılan eşyalar ve görev sunucuda saklanır; aynı bilgisayardan
-  (ya da aynı tarayıcıdan) aynı sunucuya döndüğünde kaldığın yerden devam edersin. Kimlik `user://kimlik.cfg`
-  içindeki rastgele anahtardır (isim değiştirmek kaydı etkilemez). Sunucu kaydı `user://kayit.json`
-  dosyasına, oyuncu ayrılınca ve 20 saniyede bir yazar.
+- **Kayıt:** seviye, XP, altın, iksir, çanta, kuşanılan eşyalar, görev ve PvP galibiyetleri sunucuda saklanır;
+  aynı bilgisayardan (ya da aynı tarayıcıdan) aynı sunucuya döndüğünde kaldığın yerden devam edersin.
+  Şifresiz oyunda kimlik `user://kimlik.cfg` içindeki rastgele anahtardır (isim değiştirmek kaydı etkilemez).
+  Sunucu kaydı `user://kayit.json` dosyasına, oyuncu ayrılınca ve 20 saniyede bir yazar.
+- **Şifreli hesap:** menüde isimle birlikte şifre girilirse isim o kişiye ait bir hesap olur: ilerleme her
+  cihazdan aynı isim ve şifreyle gelir, başkası o ismi kullanamaz, aynı hesap iki kez oyuna giremez. İlk girişte
+  hesap açılır ve cihazdaki mevcut ilerleme hesaba taşınır. İstemci şifrenin kendisini değil isimle tuzlanmış
+  SHA-256 özetini gönderir; sunucu bunu hesaba özel rastgele tuzla 2000 tur daha özetleyip saklar. 5 yanlış
+  denemede hesap 30 sn kilitlenir. "Beni hatırla" açıksa bu cihazda yalnızca özet saklanır. Not: masaüstü
+  (ENet/UDP) bağlantısı şifrelenmez; tarayıcı sürümü resmi sunucuya `wss://` (TLS) ile bağlanır.
+- **PvP:** **P** ile açılır. İki oyuncunun da PvP'si açıksa ve ikisi de kamp ve bölge girişleri dışındaysa
+  birbirine vurabilir (kılıç ve Kasırga; oyuncuya hasar yarıya ölçeklenir). PvP'si açık oyuncunun adı kırmızı,
+  ayağının altında kırmızı halka olur. Vuran ve vurulan 10 sn boyunca (güvenli alan dışında) PvP'yi kapatamaz.
+  Galibiyetler duyurulur ve sayılır.
+- **Emoji:** 1–9 tuşları. Tarayıcıda sistem emoji yazı tipi olmadığından oyun bu 9 karakteri içeren küçük bir
+  Noto Color Emoji alt kümesiyle gelir (`assets/emoji.ttf`, SIL OFL 1.1, bkz. `assets/emoji-LISANS.txt`).
 - **Ses:** tüm efektler kodla sentezlenir (`scripts/sfx.gd`).
 - **Tuşlar** hem fiziksel konumla hem harfle tanımlıdır (farklı klavye düzenlerinde ve tuş kodunu gizleyen
   tarayıcılarda da çalışsın diye). Tarayıcıda oyuna her tıklamada klavye odağı oyun alanına alınır.
@@ -50,6 +64,10 @@ Her seviyede +20 maks. can ve +4 hasar kazanılır. 5 saniye hasar almazsan can�
 - Hareket sahibinde hesaplanır, sunucuya gönderilir ve sunucu herkese dağıtır (oyuncular birbirini ~0,1 sn
   gecikmeyle görür). Işınlanma ve yeniden doğmada eski konumlar yok sayılır; doğduktan sonra 2 sn hasar alınmaz.
   Çevrimiçi sayısı sunucudan gelir.
+- **Bant genişliği:** sunucu bir canavarı ve bir oyuncunun konumunu yalnızca aynı bölgedeki oyunculara gönderir
+  (başka bölgedeki oyuncu gizlenir), oyuncunun konumunu kendisine geri göndermez; duran oyuncu konum yollamaz.
+  3 oyunculu ölçümde sunucunun gönderdiği veri 44 KB/sn'den ~25 KB/sn'ye indi (`--konum-log` 2 saniyede bir
+  `[Bant]` satırı yazar).
 - Bir oyuncu **Sunucu Kur (Host)** der, diğerleri onun IP adresini yazıp **Katıl (Join)** der.
 - **Resmi sunucu:** `scooter-regs.tun.ply.gg:37826` (menüde hazır yazılı, **Katıl** demek yeter).
   Adres kutusuna `adres:port` yazılabilir; port yazılmazsa yandaki port kutusu kullanılır.
@@ -73,7 +91,7 @@ godot --path . -- --foto                         # görsel kontrol: user://foto_
 Sunucu için ek bayraklar: `--kayit=user://baska.json` (kayıt dosyası), `--boss-sure=60` (boss aralığı, sn),
 `--bolge-boss-sure=60` (Ejderha/Kraken aralığı, sn),
 `--test-modu` (ganimet şansı 6 kat, görevler 2 canavarlık). Her iki tarafta: `--konum-log` (oyuncu konumlarını zaman damgasıyla yazar; senkron ölçümü için). İstemci için: `--key=abc12345` (kayıt anahtarını
-elle ver; diske yazılmaz).
+elle ver; diske yazılmaz), `--sifre=gizli` (hesap şifresi), `--bot-pvp` (test botu PvP açıp dövüşür).
 
 ### Betikler
 ```bash
@@ -104,7 +122,8 @@ Betik çalışmazsa bir kereliğine `powershell -ExecutionPolicy Bypass -File .\
 | `scripts/network.gd` (autoload `Network`) | ENet + WebSocket host/join, oyuncu kaydı, kimlik ve görünüm, sürüm denetimi (`VERSION`), sohbet |
 | `scripts/dual_peer.gd` | Sunucuda ENet ve WebSocket eşlerini tek `MultiplayerPeer` olarak birleştirir |
 | `scripts/web_address.gd` | Tarayıcı sürümü için güncel wss adresini gist'ten okur |
-| `scripts/save.gd` | Sunucu tarafı kalıcı kayıt (JSON) |
+| `scripts/save.gd` | Sunucu tarafı kalıcı kayıt (JSON): oyuncu ilerlemesi ve şifreli hesaplar |
+| `scripts/ui_theme.gd` | Ortak arayüz teması (düğme, giriş kutusu, kaydırma çubuğu); açılışta varsayılan temaya uygulanır |
 | `scripts/world.gd` | Zemin çizimi, seed ile engel üretimi, `MultiplayerSpawner` ile oyuncu/canavar spawn, kayıt yükleme |
 | `scripts/player.gd` | Hareket sahipte (`PosSync`); can/XP/altın/ekipman/görev sunucuda (`StatsSync`); yetenekler ve istekler |
 | `scripts/look.gd` | Karakter görünümü tabloları ve çizimi (oyun ve menü önizlemesi aynı kodu kullanır) |
@@ -116,4 +135,4 @@ Betik çalışmazsa bir kereliğine `powershell -ExecutionPolicy Bypass -File .\
 | `scripts/menu.gd`, `scripts/character_creator.gd` | Ana menü ve karakter oluşturma |
 | `scripts/fx.gd` (autoload `FX`), `scripts/sfx.gd` (autoload `SFX`) | Görsel efektler ve sentezlenen sesler |
 
-Tüm grafikler `_draw()` ile kodla çizilir, harici asset gerekmez.
+Tüm grafikler `_draw()` ile kodla çizilir; tek harici dosya emoji yazı tipidir (`assets/emoji.ttf`).

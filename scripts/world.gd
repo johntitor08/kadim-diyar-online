@@ -206,6 +206,7 @@ func _on_game_started() -> void:
 		_autosave_wait = 0.0
 		_boss_wait = 0.0
 		_save.load_file(Network.save_path)
+		Network.accounts = _save
 		for i in 14:
 			_spawn_random_enemy()
 		enemy_timer.start()
@@ -251,6 +252,7 @@ func _on_player_registered(id: int, player_name: String) -> void:
 		"quest_have": clampi(_num(quest.get("have"), 0), 0, quest_need),
 	})
 	p.save_key = key
+	p.pvp_kills = clampi(_num(rec.get("pvp_kills"), 0), 0, 999999)
 	var items: Array = rec.get("inv") if rec.get("inv") is Array else []
 	p.server_set_inventory(items, rec.get("weapon", {}), rec.get("armor", {}))
 	if id == multiplayer.get_unique_id():
@@ -387,6 +389,7 @@ func _store_player(p) -> void:
 		"name": p.player_name, "level": p.level, "xp": p.xp, "gold": p.gold, "potions": p.potions,
 		"inv": p.inv, "weapon": p.weapon, "armor": p.armor,
 		"quest": {"kind": p.quest_kind, "have": p.quest_have, "need": p.quest_need} if p.quest_kind != "" else {},
+		"pvp_kills": p.pvp_kills,
 	})
 
 
@@ -465,6 +468,8 @@ func _spawn_player(data: Dictionary) -> Node:
 	# Konum: sahibi sunucuya _client_pos ile yollar, sunucu PosSync ile herkese dağıtır.
 	# (İstemcinin sahip olduğu senkronizör diğer istemcilere aktarılmıyordu.)
 	p.get_node("PosSync").set_multiplayer_authority(1)
+	if multiplayer.is_server():
+		p.get_node("PosSync").add_visibility_filter(p.pos_visible_to)
 	return p
 
 
@@ -472,4 +477,6 @@ func _spawn_enemy(data: Dictionary) -> Node:
 	var e = ENEMY_SCENE.instantiate()
 	e.name = data["name"]
 	e.setup(data["type"], data["pos"])
+	if multiplayer.is_server():
+		e.add_zone_filter()
 	return e

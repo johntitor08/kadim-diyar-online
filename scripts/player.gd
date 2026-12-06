@@ -59,6 +59,16 @@ var level := 1: set = _set_level
 var xp := 0: set = _set_xp
 var damage := 12
 var dead := false
+var net_zone := "meadow"  ## sunucudan (StatsSync): bulunduğu bölge
+## PvP açık mı (StatsSync). İki oyuncunun da açık olması ve ikisinin de güvenli alan dışında
+## olması gerekir. Açıkken isim kırmızı, ayak altında kırmızı halka.
+var pvp := false:
+	set(value):
+		pvp = value
+		if is_node_ready():
+			$NameLabel.modulate = Color(1.0, 0.5, 0.45) if pvp else Color.WHITE
+var pvp_kills := 0  ## PvP galibiyeti (StatsSync, kayıtta saklanır)
+var _server_pvp_lock_until := 0.0
 var gold := 0: set = _set_gold
 var potions := 0: set = _set_potions
 var weapon_rarity := -1
@@ -79,7 +89,23 @@ var net_facing := Vector2.RIGHT
 var _tp_seq := 0
 const POS_SEND_INTERVAL := 1.0 / 30.0
 const RESPAWN_INVULN := 2.0
+## 1–9 tuşlarındaki emojiler. Tarayıcıda sistem emoji yazı tipi olmadığından yalnızca bu
+## karakterleri içeren küçük bir Noto Color Emoji alt kümesi oyunla gelir (assets/emoji.ttf).
+const EMOTES := ["👋", "😀", "😂", "😍", "😢", "😡", "👍", "🔥", "🎉"]
+const EMOTE_TIME := 2.6
+const PVP_DAMAGE_SCALE := 0.5   # oyuncuya vuruş canavara vuruşun yarısı (düellolar uzasın)
+const PVP_COMBAT_LOCK := 10.0   # PvP'de vurulan/vuran bu kadar saniye PvP'yi kapatamaz
+const PLAYER_RADIUS := 14.0
+const EMOTE_COOLDOWN := 0.8
+const EmojiFont := preload("res://assets/emoji.ttf")
 var _pos_send_acc := 0.0
+var _emote := -1
+var _emote_t := 0.0
+var _server_emote_at := -10.0
+var _bot_emote_wait := 3.0
+var _pos_idle_acc := 0.0
+var _last_sent_pos := Vector2.INF
+var _last_sent_facing := Vector2.ZERO
 var _seen_moving := false
 var _first_net_pos := Vector2.ZERO
 
@@ -139,6 +165,7 @@ func _ready() -> void:
 	add_to_group("players")
 	_born_ms = Time.get_ticks_msec()
 	$NameLabel.text = player_name
+	pvp = pvp  # doğarken gelen PvP durumu isim rengine yansısın
 	sync_pos = position
 	net_pos = position
 	_first_net_pos = position
@@ -275,6 +302,13 @@ func _physics_process(delta: float) -> void:
 	elif Network.is_dedicated:
 		position = sync_pos  # ekransız sunucu: sahibinden gelen son konum
 	else:
+		# Başka bölgedeki oyuncunun konumu gönderilmez (pos_visible_to); eski yerinde donmuş
+		# görünmesin diye gizlenir, aynı bölgeye gelince ilk konumla birlikte belirir.
+		var me := get_node_or_null("../%d" % multiplayer.get_unique_id())
+		var shown := me == null or net_zone == Zones.zone_at(me.position)
+		if shown != visible:
+			visible = shown
+			position = net_pos
 		facing = net_facing
 		position = position.lerp(net_pos, clampf(delta * 14.0, 0.0, 1.0))
 		if position.distance_squared_to(net_pos) > 250000.0:
@@ -284,7 +318,8 @@ func _physics_process(delta: float) -> void:
 			print("[Senkron] %s hareket ederken görüldü" % player_name)
 	if multiplayer.is_server():
 		_server_regen(delta)
-	if Network.pos_log:
+		net_zone = Zones.zone_at(sync_pos)
+	if Network.pos_log and visible:
 		_log_pos(delta)
 
 	_moving = position.distance_squared_to(_prev_pos) > 0.25
@@ -296,6 +331,7 @@ func _physics_process(delta: float) -> void:
 	_dash_fx = maxf(_dash_fx - delta, 0.0)
 	_heal_fx = maxf(_heal_fx - delta, 0.0)
 	_flash = maxf(_flash - delta, 0.0)
+	_emote_t = maxf(_emote_t - delta, 0.0)
 	if not Network.is_dedicated and FX.on_screen(position):
 		queue_redraw()
 
@@ -337,9 +373,15 @@ func _process_local(delta: float) -> void:
 		net_facing = facing
 	else:
 		_pos_send_acc += delta
+		_pos_idle_acc += delta
 		if _pos_send_acc >= POS_SEND_INTERVAL:
 			_pos_send_acc = 0.0
-			_client_pos.rpc_id(1, position, facing, _tp_seq)
+			# Duran oyuncu her karede değil, yalnızca değişince (ve saniyede bir yoklama) gönderir.
+			if position != _last_sent_pos or facing != _last_sent_facing or _pos_idle_acc >= 1.0:
+				_last_sent_pos = position
+				_last_sent_facing = facing
+				_pos_idle_acc = 0.0
+				_client_pos.rpc_id(1, position, facing, _tp_seq)
 	_check_portals(delta)
 	_check_boat()
 
@@ -367,6 +409,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		try_skill("dash")
 	elif event.is_action_pressed("skill_heal"):
 		try_skill("heal")
+	elif event.is_action_pressed("toggle_pvp"):
+		try_toggle_pvp()
+	else:
+		for i in EMOTES.size():
+			if event.is_action_pressed("emote_%d" % (i + 1)):
+				try_emote(i)
+				break
 
 
 func _typing() -> bool:
@@ -378,6 +427,57 @@ func _say(text: String, col := Color(1, 0.8, 0.5)) -> void:
 
 
 # --- Sahibin istekleri ---
+
+func try_toggle_pvp() -> void:
+	_req_pvp.rpc_id(1, not pvp)
+
+
+@rpc("authority", "call_local", "reliable")
+func _req_pvp(on: bool) -> void:
+	if not multiplayer.is_server() or on == pvp:
+		return
+	var left := _server_pvp_lock_until - Time.get_ticks_msec() * 0.001
+	if not on and left > 0.0 and not Zones.in_safe_area(sync_pos):
+		Network.send_private(peer_id, "Savaşın ortasında PvP kapatılamaz (%d sn)." % ceili(left))
+		return
+	pvp = on
+	print("[PvP] %s PvP %s" % [player_name, "açtı" if on else "kapattı"])
+	Network.send_private(peer_id, "PvP açık: kamp ve bölge girişleri dışında PvP'si açık oyuncularla savaşabilirsin."
+		if on else "PvP kapalı.")
+
+
+## Sunucu: bu oyuncu diğerine PvP'de vurabilir mi?
+func can_pvp(other) -> bool:
+	return other != self and pvp and other.pvp and not dead and not other.dead \
+		and not Zones.in_safe_area(sync_pos) and not Zones.in_safe_area(other.sync_pos)
+
+
+func try_emote(index: int) -> void:
+	if index >= 0 and index < EMOTES.size():
+		_req_emote.rpc_id(1, index)
+
+
+## Sahibinden sunucuya: emoji isteği (sıklık sınırı sunucuda).
+@rpc("authority", "call_local", "reliable")
+func _req_emote(index: int) -> void:
+	if not multiplayer.is_server() or index < 0 or index >= EMOTES.size():
+		return
+	var now := Time.get_ticks_msec() * 0.001
+	if now - _server_emote_at < EMOTE_COOLDOWN:
+		return
+	_server_emote_at = now
+	_show_emote.rpc(index)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _show_emote(index: int) -> void:
+	if multiplayer.get_remote_sender_id() != 1 or index < 0 or index >= EMOTES.size():
+		return
+	_emote = index
+	_emote_t = EMOTE_TIME
+	if Network.bot_mode or Network.is_dedicated:
+		print("[Emoji] %s %d %s" % [player_name, index + 1, EMOTES[index]])
+
 
 func try_use_potion() -> void:
 	if potions > 0 and not dead and hp < max_hp:
@@ -446,6 +546,10 @@ func try_skill(id: String) -> void:
 # --- Test botu: görev alır, tüccara uğrar, avlanır, eşya kuşanır, yetenek kullanır ---
 
 func _bot_think(delta: float) -> Vector2:
+	_bot_emote_wait -= delta
+	if _bot_emote_wait <= 0.0:
+		_bot_emote_wait = randf_range(5.0, 9.0)
+		try_emote(randi() % EMOTES.size())
 	_attack_held = false
 	_bot_wait -= delta
 	if dead:
@@ -473,7 +577,22 @@ func _bot_think(delta: float) -> Vector2:
 	var best = null
 	var best_d := INF
 	var close := 0
+	if Network.bot_pvp:
+		if not pvp and _bot_wait <= 0.0:
+			_bot_wait = 1.0
+			try_toggle_pvp()
+		# Yakındaki PvP'si açık oyuncu canavardan önce gelir (güvenli alan dışında).
+		for other in get_tree().get_nodes_in_group("players"):
+			if other == self or not other.pvp or other.dead or not other.visible \
+					or Zones.in_safe_area(other.position) or Zones.in_safe_area(position):
+				continue
+			var d: float = position.distance_to(other.position)
+			if d < 450.0 and d < best_d:
+				best_d = d
+				best = other
 	for e in get_tree().get_nodes_in_group("enemies"):
+		if best != null and best.is_in_group("players"):
+			break
 		var d: float = position.distance_to(e.position)
 		if d < SPIN_RANGE + e.radius:
 			close += 1
@@ -556,6 +675,18 @@ func _server_resolve_attack(dir: Vector2) -> void:
 		if randf() < 0.12:
 			dmg *= 2  # kritik vuruş
 		enemy.server_take_damage(dmg, self)
+	for other in get_tree().get_nodes_in_group("players"):
+		if not can_pvp(other):
+			continue
+		var to: Vector2 = other.sync_pos - sync_pos
+		if to.length() > ATTACK_RANGE + PLAYER_RADIUS:
+			continue
+		if to.length() > 10.0 and absf(dir.angle_to(to)) > ATTACK_ARC * 0.5:
+			continue
+		var dmg := damage + randi_range(-2, 3)
+		if randf() < 0.12:
+			dmg *= 2
+		other.server_take_damage(maxi(1, int(dmg * PVP_DAMAGE_SCALE)), self)
 
 
 # --- Yetenekler: görüntü herkeste, etki sunucuda ---
@@ -589,6 +720,9 @@ func _server_skill(id: String, _dir: Vector2) -> void:
 			for enemy in get_tree().get_nodes_in_group("enemies"):
 				if enemy.position.distance_to(sync_pos) < SPIN_RANGE + enemy.radius:
 					enemy.server_take_damage(int(damage * SPIN_DAMAGE) + randi_range(0, 4), self)
+			for other in get_tree().get_nodes_in_group("players"):
+				if can_pvp(other) and other.sync_pos.distance_to(sync_pos) < SPIN_RANGE + PLAYER_RADIUS:
+					other.server_take_damage(maxi(1, int((damage * SPIN_DAMAGE + randi_range(0, 4)) * PVP_DAMAGE_SCALE)), self)
 		"dash":
 			_server_invuln_until = now + 0.35
 		"heal":
@@ -941,14 +1075,23 @@ func server_heal(amount: int) -> void:
 		hp = mini(hp + amount, max_hp)
 
 
-func server_take_damage(amount: int) -> void:
+## attacker: PvP'de vuran oyuncu (canavar ve lav için null).
+func server_take_damage(amount: int, attacker = null) -> void:
 	if dead or Time.get_ticks_msec() * 0.001 < _server_invuln_until:
 		return
 	_server_last_hit = Time.get_ticks_msec() * 0.001
+	if attacker != null:
+		_server_pvp_lock_until = _server_last_hit + PVP_COMBAT_LOCK
+		attacker._server_pvp_lock_until = _server_pvp_lock_until
 	hp = maxi(hp - amount, 0)
 	if hp == 0:
 		dead = true
-		Network.broadcast_system("%s yenik düştü!" % player_name)
+		if attacker != null and is_instance_valid(attacker):
+			attacker.pvp_kills += 1
+			print("[PvP] %s yendi: %s (galibiyet %d)" % [attacker.player_name, player_name, attacker.pvp_kills])
+			Network.broadcast_system("%s, PvP'de %s karşısında yenik düştü!" % [player_name, attacker.player_name])
+		else:
+			Network.broadcast_system("%s yenik düştü!" % player_name)
 		get_tree().create_timer(RESPAWN_TIME).timeout.connect(_server_respawn)
 
 
@@ -984,6 +1127,15 @@ func _server_regen(delta: float) -> void:
 
 
 ## Sahibinden gelen konum (yalnızca sunucuda çalışır; "authority" = bu oyuncunun sahibi).
+## PosSync görünürlüğü (sunucuda): konum sahibine geri gönderilmez (kendi konumunu zaten
+## biliyor), başka bölgedeki oyunculara da gönderilmez (ekranda/mini haritada görünmüyor).
+func pos_visible_to(peer: int) -> bool:
+	if peer == peer_id:
+		return false
+	var other := get_node_or_null("../%d" % peer)
+	return other != null and Zones.zone_at(other.sync_pos) == Zones.zone_at(sync_pos)
+
+
 @rpc("authority", "unreliable_ordered")
 func _client_pos(pos: Vector2, face: Vector2, seq: int) -> void:
 	if not multiplayer.is_server() or seq != _tp_seq:
@@ -1087,6 +1239,25 @@ func _set_quest_have(value: int) -> void:
 
 # --- Çizim ---
 
+## İsmin üstünde, açılırken hafifçe büyüyüp yerine oturan ve sonunda solan emoji balonu.
+func _draw_emote() -> void:
+	var age := EMOTE_TIME - _emote_t
+	var pop := clampf(age / 0.18, 0.0, 1.0)
+	var s := pop * (1.0 + 0.25 * sin(pop * PI))
+	var a := clampf(_emote_t / 0.35, 0.0, 1.0)
+	var center := Vector2(0, -118.0 - 2.0 * sin(age * 4.0))
+	draw_set_transform(center, 0.0, Vector2(s, s))
+	var bg := Color(1.0, 0.97, 0.9, 0.95 * a)
+	var edge := Color(0.45, 0.32, 0.15, a)
+	draw_colored_polygon(PackedVector2Array([Vector2(-7, 15), Vector2(7, 15), Vector2(0, 26)]), edge)
+	draw_circle(Vector2.ZERO, 21.0, edge)
+	draw_colored_polygon(PackedVector2Array([Vector2(-5.5, 14), Vector2(5.5, 14), Vector2(0, 23)]), bg)
+	draw_circle(Vector2.ZERO, 19.0, bg)
+	draw_string(EmojiFont, Vector2(-20, 9.5), EMOTES[_emote], HORIZONTAL_ALIGNMENT_CENTER, 40.0, 24,
+		Color(1, 1, 1, a))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 func _draw() -> void:
 	modulate.a = 0.45 if dead else 1.0
 	var bob := sin(_walk_anim) * 1.6 if _moving else 0.0
@@ -1129,6 +1300,11 @@ func _draw() -> void:
 		var start := _swing_dir.angle() - ATTACK_ARC * 0.5
 		draw_arc(torso, ATTACK_RANGE * 0.8, start, sword_angle, 20, Color(1, 1, 1, 0.55 * (1.0 - p) + 0.15), 6.0)
 
+	if pvp and not dead:
+		# PvP açık: ayak altında kırmızı halka
+		draw_set_transform(Vector2(0, 2), 0.0, Vector2(1.0, 0.42))
+		draw_arc(Vector2.ZERO, 22.0, 0.0, TAU, 32, Color(0.95, 0.2, 0.15, 0.75), 3.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	Look.draw(self, look, {
 		"facing": facing, "walk": _walk_anim, "moving": _moving,
 		"flash": 0.7 if _flash > 0.0 else 0.0, "dead": dead,
@@ -1139,3 +1315,5 @@ func _draw() -> void:
 	var ratio := float(hp) / float(max(max_hp, 1))
 	draw_rect(Rect2(-19, -62, 38, 6), Color(0, 0, 0, 0.6))
 	draw_rect(Rect2(-18, -61, 36.0 * ratio, 4), Color(0.85, 0.2, 0.2).lerp(Color(0.3, 0.9, 0.35), ratio))
+	if _emote_t > 0.0 and _emote >= 0:
+		_draw_emote()

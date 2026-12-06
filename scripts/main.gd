@@ -6,11 +6,13 @@ extends Node
 ##   godot -- --bot                 -> karakter kendi kendine savaşır (test)
 ##   godot -- --sure=30             -> 30 saniye sonra kendiliğinden kapanır (test.sh)
 ##   godot -- --key=abc12345        -> kayıt anahtarını elle ver (diske yazılmaz; test)
+##   godot -- --sifre=gizli         -> hesabın şifresi (yoksa oluşturulur; test)
 ##   godot -- --kayit=user://x.json -> sunucu kayıt dosyası (varsayılan user://kayit.json)
 ##   godot -- --boss-sure=10        -> boss'un uyanma aralığı, saniye (varsayılan 240)
 ##   godot -- --test-modu           -> sunucu: ganimet şansı 6 kat, görevler 2 canavarlık, portal seviyesi yok (test.sh)
 ##   godot -- --bolge-boss-sure=20  -> Ejderha/Kraken uyanma aralığı, saniye (varsayılan 180)
 ##   godot -- --bot-bolge=volcano   -> test botu önce bu bölgeye geçer, orada avlanır
+##   godot -- --bot-pvp             -> test botu PvP açar, yakındaki PvP oyuncusuyla dövüşür
 ##   godot -- --foto                -> görsel kontrol: user://foto_*.png yazar ve kapanır
 ##   godot -- --fragman             -> senaryolu fragman (--write-movie ile kaydedilir, tools/fragman.sh)
 
@@ -25,6 +27,7 @@ func _ready() -> void:
 	var foto := false
 	var fragman := false
 	var cli_name := false
+	var password := ""
 	for a in args:
 		if a.begins_with("--name="):
 			Network.local_name = a.get_slice("=", 1)
@@ -42,6 +45,8 @@ func _ready() -> void:
 		elif a.begins_with("--key="):
 			Network.client_key = a.get_slice("=", 1)
 			Network.key_from_cli = true
+		elif a.begins_with("--sifre="):
+			password = a.substr(a.find("=") + 1)
 		elif a.begins_with("--kayit="):
 			Network.save_path = a.get_slice("=", 1)
 		elif a == "--konum-log":
@@ -50,6 +55,8 @@ func _ready() -> void:
 			Network.test_mode = true
 		elif a.begins_with("--bolge-boss-sure="):
 			Network.zone_boss_interval = maxf(a.get_slice("=", 1).to_float(), 5.0)
+		elif a == "--bot-pvp":
+			Network.bot_pvp = true
 		elif a.begins_with("--bot-bolge="):
 			Network.bot_zone = a.get_slice("=", 1)
 		elif a.begins_with("--boss-sure="):
@@ -73,9 +80,9 @@ func _ready() -> void:
 	elif "--server" in args or (DisplayServer.get_name() == "headless" and join_address.is_empty()):
 		Network.host(port, "", true)
 	elif "--host" in args:
-		Network.host(port, Network.local_name)
+		Network.host(port, Network.local_name, false, password)
 	elif not join_address.is_empty():
-		Network.join(join_address, port, Network.local_name)
+		Network.join(join_address, port, Network.local_name, password)
 
 
 ## Görsel kontrol: karakter oluşturma, kamp + arayüz, market, bölgeler, dünya haritası, kapak.
@@ -100,6 +107,7 @@ func _foto() -> void:
 	me.quest_need = 5
 	me.quest_have = 2
 	me._send_inventory()
+	me._show_emote.rpc(7)
 	await get_tree().create_timer(0.8).timeout
 	await _shot("foto_1_kamp")
 	# Market + çanta

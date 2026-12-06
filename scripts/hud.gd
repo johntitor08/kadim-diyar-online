@@ -86,6 +86,20 @@ func _ready() -> void:
 	help.offset_bottom = -10.0
 	help.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	help.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	# Uzun tuş listesi açık panellerin (çanta, market) üstüne biniyordu: H ile açılıp kapanır,
+	# kapalıyken tek satırlık ipucu kalır. Açıkken okunaklı olsun diye yarı saydam zemin.
+	_help_full = help.text
+	_help_label = help
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.08, 0.06, 0.04, 0.72)
+	bg.set_corner_radius_all(6)
+	bg.content_margin_left = 10
+	bg.content_margin_right = 10
+	bg.content_margin_top = 6
+	bg.content_margin_bottom = 6
+	help.add_theme_stylebox_override("normal", bg)
+	help.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_set_help(not FileAccess.file_exists(HELP_SEEN_PATH))
 	world_map = Minimap.new()
 	world_map.big = true
 	world_map.visible = false
@@ -152,6 +166,8 @@ func _on_game_started() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _help_label != null:
+		_help_label.visible = not (inventory.visible or market.visible or world_map.visible)
 	if not visible:
 		return
 	var online: int = Network.online_count if Network.online_count >= 0 else get_tree().get_nodes_in_group("players").size()
@@ -174,6 +190,8 @@ func _process(_delta: float) -> void:
 		hint_label.visible = false
 		return
 	gold_label.text = "Altın %d   •   İksir %d/%d (Q)" % [p.gold, p.potions, p.POTION_MAX]
+	if p.pvp or p.pvp_kills > 0:
+		gold_label.text += "\nPvP %s   •   %d galibiyet" % ["AÇIK (P)" if p.pvp else "kapalı (P)", p.pvp_kills]
 	name_label.text = p.player_name
 	level_label.text = "Seviye %d   •   Hasar %d" % [p.level, p.damage]
 	hp_bar.max_value = p.max_hp
@@ -237,6 +255,25 @@ func _input(event: InputEvent) -> void:
 		_focus_web_canvas()
 
 
+const HELP_SEEN_PATH := "user://yardim_goruldu"
+var _help_full := ""
+var _help_label: Label
+var _help_open := false
+
+
+## İlk açılışta tam yardım görünür; bir kez kapatılınca sonraki açılışlarda kapalı başlar.
+func _set_help(open: bool) -> void:
+	_help_open = open
+	_help_label.text = _help_full if open else "H: tuşlar   •   1–9: emoji   •   P: PvP"
+	# Kutu içeriğe göre sağ alttan büyüsün (yukarı ve sola).
+	_help_label.offset_left = _help_label.offset_right
+	_help_label.offset_top = _help_label.offset_bottom
+	if not open and not Network.bot_mode:
+		var f := FileAccess.open(HELP_SEEN_PATH, FileAccess.WRITE)
+		if f != null:
+			f.store_string("1")
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -247,6 +284,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	elif event.is_action_pressed("inventory"):
 		inventory.toggle()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("help"):
+		_set_help(not _help_open)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("world_map"):
 		world_map.visible = not world_map.visible
