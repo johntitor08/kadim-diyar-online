@@ -462,6 +462,9 @@ func _spawn_player(data: Dictionary) -> Node:
 	p.apply_progress(data)
 	p.set_multiplayer_authority(id)  # hareket: sahibi
 	p.get_node("StatsSync").set_multiplayer_authority(1)  # statlar: sunucu
+	# Konum: sahibi sunucuya _client_pos ile yollar, sunucu PosSync ile herkese dağıtır.
+	# (İstemcinin sahip olduğu senkronizör diğer istemcilere aktarılmıyordu.)
+	p.get_node("PosSync").set_multiplayer_authority(1)
 	return p
 
 

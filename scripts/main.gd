@@ -44,6 +44,8 @@ func _ready() -> void:
 			Network.key_from_cli = true
 		elif a.begins_with("--kayit="):
 			Network.save_path = a.get_slice("=", 1)
+		elif a == "--konum-log":
+			Network.pos_log = true
 		elif a == "--test-modu":
 			Network.test_mode = true
 		elif a.begins_with("--bolge-boss-sure="):

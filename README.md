@@ -47,6 +47,9 @@ Her seviyede +20 maks. can ve +4 hasar kazanılır. 5 saniye hasar almazsan can�
   tarayıcılarda da çalışsın diye). Tarayıcıda oyuna her tıklamada klavye odağı oyun alanına alınır.
 
 ## Çok oyunculu
+- Hareket sahibinde hesaplanır, sunucuya gönderilir ve sunucu herkese dağıtır (oyuncular birbirini ~0,1 sn
+  gecikmeyle görür). Işınlanma ve yeniden doğmada eski konumlar yok sayılır; doğduktan sonra 2 sn hasar alınmaz.
+  Çevrimiçi sayısı sunucudan gelir.
 - Bir oyuncu **Sunucu Kur (Host)** der, diğerleri onun IP adresini yazıp **Katıl (Join)** der.
 - **Resmi sunucu:** `scooter-regs.tun.ply.gg:37826` (menüde hazır yazılı, **Katıl** demek yeter).
   Adres kutusuna `adres:port` yazılabilir; port yazılmazsa yandaki port kutusu kullanılır.
@@ -69,7 +72,7 @@ godot --path . -- --foto                         # görsel kontrol: user://foto_
 ```
 Sunucu için ek bayraklar: `--kayit=user://baska.json` (kayıt dosyası), `--boss-sure=60` (boss aralığı, sn),
 `--bolge-boss-sure=60` (Ejderha/Kraken aralığı, sn),
-`--test-modu` (ganimet şansı 6 kat, görevler 2 canavarlık). İstemci için: `--key=abc12345` (kayıt anahtarını
+`--test-modu` (ganimet şansı 6 kat, görevler 2 canavarlık). Her iki tarafta: `--konum-log` (oyuncu konumlarını zaman damgasıyla yazar; senkron ölçümü için). İstemci için: `--key=abc12345` (kayıt anahtarını
 elle ver; diske yazılmaz).
 
 ### Betikler

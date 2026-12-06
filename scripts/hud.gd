@@ -154,7 +154,8 @@ func _on_game_started() -> void:
 func _process(_delta: float) -> void:
 	if not visible:
 		return
-	var online_text := "Çevrimiçi: %d   •   %d FPS" % [get_tree().get_nodes_in_group("players").size(), Engine.get_frames_per_second()]
+	var online: int = Network.online_count if Network.online_count >= 0 else get_tree().get_nodes_in_group("players").size()
+	var online_text := "Çevrimiçi: %d   •   %d FPS" % [online, Engine.get_frames_per_second()]
 	if online_label.text != online_text:
 		online_label.text = online_text
 	var p = get_tree().get_first_node_in_group("local_player")

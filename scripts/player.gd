@@ -1,6 +1,7 @@
 extends CharacterBody2D
 ## Oyuncu karakteri.
-## - Hareket ve bakış yönü sahibinde (owner) hesaplanır ve PosSync ile yayılır.
+## - Hareket ve bakış yönü sahibinde (owner) hesaplanır, _client_pos ile sunucuya gider;
+##   sunucu net_pos/net_facing'i PosSync ile herkese dağıtır.
 ## - Can, XP, seviye, altın, kuşanılan eşyanın nadirliği ve görev sunucuda hesaplanır, StatsSync ile yayılır.
 ## - Çantanın tamamı yalnızca sunucuda ve sahibinde bulunur (_inv_sync ile gönderilir).
 ## - İstekler (iksir, kuşan, sat, görev, yetenek) sahibinden gelir, sunucu doğrular.
@@ -66,9 +67,21 @@ var quest_kind := ""
 var quest_have := 0: set = _set_quest_have
 var quest_need := 0
 
-# --- Sahibin yönettiği değerler (PosSync) ---
+# --- Konum ---
+## Sahibinde: kendi konumu. Sunucuda: sahibinden gelen son konum (oyun mantığı bunu kullanır).
 var sync_pos := Vector2.ZERO
 var facing := Vector2.RIGHT
+## Sunucunun herkese dağıttığı konum ve bakış (PosSync, sunucu yetkili). Sahibi bunları yok sayar.
+var net_pos := Vector2.ZERO
+var net_facing := Vector2.RIGHT
+## Işınlanma sırası: sunucu her ışınlamada artırır; sahibi ışınlanmayı almadan önce yolladığı
+## (eski yerdeki) konumlar bu sayı tutmadığı için sunucuda yok sayılır.
+var _tp_seq := 0
+const POS_SEND_INTERVAL := 1.0 / 30.0
+const RESPAWN_INVULN := 2.0
+var _pos_send_acc := 0.0
+var _seen_moving := false
+var _first_net_pos := Vector2.ZERO
 
 # Spawn verisinden gelir (tüm peer'larda aynı)
 var peer_id := 1
@@ -127,6 +140,8 @@ func _ready() -> void:
 	_born_ms = Time.get_ticks_msec()
 	$NameLabel.text = player_name
 	sync_pos = position
+	net_pos = position
+	_first_net_pos = position
 	_prev_pos = position
 	if is_multiplayer_authority():
 		add_to_group("local_player")
@@ -222,12 +237,14 @@ func _req_portal(index: int) -> void:
 
 
 func _server_teleport(pos: Vector2) -> void:
+	_tp_seq += 1
 	sync_pos = pos
 	position = pos
+	net_pos = pos
 	if peer_id == multiplayer.get_unique_id():
-		_teleport(pos)
+		_teleport(pos, _tp_seq)
 	else:
-		_teleport.rpc_id(peer_id, pos)
+		_teleport.rpc_id(peer_id, pos, _tp_seq)
 
 
 func near_merchant() -> bool:
@@ -255,12 +272,20 @@ func skill_cooldown_ratio(id: String) -> float:
 func _physics_process(delta: float) -> void:
 	if is_multiplayer_authority():
 		_process_local(delta)
+	elif Network.is_dedicated:
+		position = sync_pos  # ekransız sunucu: sahibinden gelen son konum
 	else:
-		position = position.lerp(sync_pos, clampf(delta * 14.0, 0.0, 1.0))
-		if position.distance_squared_to(sync_pos) > 250000.0:
-			position = sync_pos
+		facing = net_facing
+		position = position.lerp(net_pos, clampf(delta * 14.0, 0.0, 1.0))
+		if position.distance_squared_to(net_pos) > 250000.0:
+			position = net_pos
+		if Network.bot_mode and not _seen_moving and net_pos.distance_to(_first_net_pos) > 150.0:
+			_seen_moving = true  # test.sh: başka oyuncunun hareketi bu istemciye ulaştı
+			print("[Senkron] %s hareket ederken görüldü" % player_name)
 	if multiplayer.is_server():
 		_server_regen(delta)
+	if Network.pos_log:
+		_log_pos(delta)
 
 	_moving = position.distance_squared_to(_prev_pos) > 0.25
 	_prev_pos = position
@@ -273,6 +298,19 @@ func _physics_process(delta: float) -> void:
 	_flash = maxf(_flash - delta, 0.0)
 	if not Network.is_dedicated and FX.on_screen(position):
 		queue_redraw()
+
+
+var _pos_log_acc := 0.0
+
+
+func _log_pos(delta: float) -> void:
+	_pos_log_acc += delta
+	if _pos_log_acc < 0.05:
+		return
+	_pos_log_acc = 0.0
+	print("[Konum] gozlemci=%d oyuncu=%d ms=%d x=%.1f y=%.1f n=%d" % [multiplayer.get_unique_id(), peer_id,
+		int(Time.get_unix_time_from_system() * 1000.0), position.x, position.y,
+		get_tree().get_nodes_in_group("players").size()])
 
 
 func _process_local(delta: float) -> void:
@@ -294,6 +332,14 @@ func _process_local(delta: float) -> void:
 		velocity = Vector2.ZERO if dead else dir * SPEED * (BOAT_SPEED if on_water() else 1.0)
 	move_and_slide()
 	sync_pos = position
+	if multiplayer.is_server():
+		net_pos = position
+		net_facing = facing
+	else:
+		_pos_send_acc += delta
+		if _pos_send_acc >= POS_SEND_INTERVAL:
+			_pos_send_acc = 0.0
+			_client_pos.rpc_id(1, position, facing, _tp_seq)
 	_check_portals(delta)
 	_check_boat()
 
@@ -937,9 +983,27 @@ func _server_regen(delta: float) -> void:
 		hp = mini(hp + maxi(1, int(max_hp * 0.04)), max_hp)
 
 
+## Sahibinden gelen konum (yalnızca sunucuda çalışır; "authority" = bu oyuncunun sahibi).
+@rpc("authority", "unreliable_ordered")
+func _client_pos(pos: Vector2, face: Vector2, seq: int) -> void:
+	if not multiplayer.is_server() or seq != _tp_seq:
+		return  # ışınlanmadan önceki eski konum
+	sync_pos = pos
+	position = pos
+	net_pos = pos
+	if face.length_squared() > 0.0:
+		facing = face.normalized()
+		net_facing = facing
+
+
 func _server_respawn() -> void:
 	hp = max_hp
 	dead = false
+	_server_invuln_until = Time.get_ticks_msec() * 0.001 + RESPAWN_INVULN
+	if Network.test_mode:
+		get_tree().create_timer(1.5).timeout.connect(func() -> void:
+			if is_instance_valid(self):
+				print("[Doğma] %s doğduktan 1.5 sn sonra can %d/%d" % [player_name, hp, max_hp]))
 	var zone_id := Zones.zone_at(sync_pos)
 	var entry: Vector2 = Zones.ZONES[zone_id].entry
 	var pos := entry + Vector2.from_angle(randf() * TAU) * randf_range(70.0, 110.0)
@@ -949,11 +1013,13 @@ func _server_respawn() -> void:
 
 
 @rpc("any_peer", "reliable")
-func _teleport(pos: Vector2) -> void:
+func _teleport(pos: Vector2, seq: int) -> void:
 	if multiplayer.get_remote_sender_id() > 1:
 		return  # sadece sunucu ışınlayabilir
+	_tp_seq = seq
 	position = pos
 	sync_pos = pos
+	net_pos = pos
 	snap_camera()
 
 

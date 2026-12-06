@@ -11,7 +11,7 @@ signal player_left(id: int)
 signal chat_received(sender: String, text: String, is_system: bool)
 
 ## Protokol sürümü: RPC imzaları ya da senkronlanan alanlar değişince artır.
-const VERSION := 4
+const VERSION := 5
 const DEFAULT_PORT := 7820  # 7777 bu makinede MyCity sunucusunda
 const WS_PORT_OFFSET := 1   # tarayıcılar için WebSocket portu: DEFAULT_PORT + 1
 const MAX_PLAYERS := 16
@@ -38,6 +38,7 @@ var key_from_cli := false  # --key= ile verildiyse diske yazılmaz
 var save_path := "user://kayit.json"
 var boss_interval := 240.0
 var zone_boss_interval := 180.0  # Ejderha / Kraken: bölgede oyuncu varken bu kadar saniyede bir
+var pos_log := false   # --konum-log: oyuncu konumlarını zaman damgasıyla yazar (senkron ölçümü)
 var test_mode := false  # --test-modu: ganimet şansı yüksek, görevler kısa, portal seviyesi yok, başlangıç altını 500
 
 
@@ -194,6 +195,7 @@ func leave(reason := "") -> void:
 	if is_online():
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	online_count = -1
 	game_ended.emit(reason)
 	player_names.clear()
 	player_keys.clear()
@@ -293,6 +295,36 @@ func send_private(peer_id: int, text: String) -> void:
 		_receive_chat("", text, true)
 	elif player_names.has(peer_id):
 		_receive_chat.rpc_id(peer_id, "", text, true)
+
+
+## Çevrimiçi oyuncu sayısı: sunucu sayar ve herkese yollar (istemcilerin kendi saydığı karakter
+## sayısı bir karakter eksik ya da fazla kalırsa sunucudan ayrışabiliyordu). -1 = henüz bilinmiyor.
+var online_count := -1
+var _online_acc := 0.0
+
+
+func _process(delta: float) -> void:
+	if not multiplayer.has_multiplayer_peer() or not multiplayer.is_server() or not is_online():
+		return
+	_online_acc += delta
+	if _online_acc < 1.0:
+		return
+	_online_acc = 0.0
+	var world := get_tree().get_first_node_in_group("world")
+	if world == null:
+		return
+	var n := 0
+	for p in world.get_node("Entities/Players").get_children():
+		if not p.is_queued_for_deletion():
+			n += 1
+	_online_count.rpc(n)
+
+
+@rpc("authority", "call_local", "unreliable_ordered")
+func _online_count(n: int) -> void:
+	if bot_mode and n != online_count:
+		print("[Çevrimiçi] %d" % n)
+	online_count = n
 
 
 @rpc("authority", "call_local", "reliable")
