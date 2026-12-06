@@ -54,8 +54,8 @@ Her seviyede +20 maks. can ve +4 hasar kazanılır. 5 saniye hasar almazsan can�
   birbirine vurabilir (kılıç ve Kasırga; oyuncuya hasar yarıya ölçeklenir). PvP'si açık oyuncunun adı kırmızı,
   ayağının altında kırmızı halka olur. Vuran ve vurulan 10 sn boyunca (güvenli alan dışında) PvP'yi kapatamaz.
   Galibiyetler duyurulur ve sayılır.
-- **Emoji:** 1–9 tuşları. Tarayıcıda sistem emoji yazı tipi olmadığından oyun bu 9 karakteri içeren küçük bir
-  Noto Color Emoji alt kümesiyle gelir (`assets/emoji.ttf`, SIL OFL 1.1, bkz. `assets/emoji-LISANS.txt`).
+- **Emoji:** 1–9 tuşları. Emoji yazı tipi kullanılmaz; 9 simgenin hepsi `scripts/emote_art.gd` içinde kodla
+  çizilir ve hafifçe canlandırılır (el sallar, alev titrer, gözyaşı akar), her platformda aynı görünür.
 - **Ses:** tüm efektler kodla sentezlenir (`scripts/sfx.gd`).
 - **Tuşlar** hem fiziksel konumla hem harfle tanımlıdır (farklı klavye düzenlerinde ve tuş kodunu gizleyen
   tarayıcılarda da çalışsın diye). Tarayıcıda oyuna her tıklamada klavye odağı oyun alanına alınır.
@@ -135,4 +135,4 @@ Betik çalışmazsa bir kereliğine `powershell -ExecutionPolicy Bypass -File .\
 | `scripts/menu.gd`, `scripts/character_creator.gd` | Ana menü ve karakter oluşturma |
 | `scripts/fx.gd` (autoload `FX`), `scripts/sfx.gd` (autoload `SFX`) | Görsel efektler ve sentezlenen sesler |
 
-Tüm grafikler `_draw()` ile kodla çizilir; tek harici dosya emoji yazı tipidir (`assets/emoji.ttf`).
+Tüm grafikler, emojiler dahil, `_draw()` ile kodla çizilir; oyunda harici görsel ya da yazı tipi dosyası yoktur.

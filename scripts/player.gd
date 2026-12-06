@@ -89,15 +89,14 @@ var net_facing := Vector2.RIGHT
 var _tp_seq := 0
 const POS_SEND_INTERVAL := 1.0 / 30.0
 const RESPAWN_INVULN := 2.0
-## 1–9 tuşlarındaki emojiler. Tarayıcıda sistem emoji yazı tipi olmadığından yalnızca bu
-## karakterleri içeren küçük bir Noto Color Emoji alt kümesi oyunla gelir (assets/emoji.ttf).
-const EMOTES := ["👋", "😀", "😂", "😍", "😢", "😡", "👍", "🔥", "🎉"]
+## 1–9 tuşlarındaki emojiler; yazı tipi kullanılmaz, scripts/emote_art.gd kodla çizer.
+const EmoteArt := preload("res://scripts/emote_art.gd")
+const EMOTES: Array = EmoteArt.NAMES
 const EMOTE_TIME := 2.6
 const PVP_DAMAGE_SCALE := 0.5   # oyuncuya vuruş canavara vuruşun yarısı (düellolar uzasın)
 const PVP_COMBAT_LOCK := 10.0   # PvP'de vurulan/vuran bu kadar saniye PvP'yi kapatamaz
 const PLAYER_RADIUS := 14.0
 const EMOTE_COOLDOWN := 0.8
-const EmojiFont := preload("res://assets/emoji.ttf")
 var _pos_send_acc := 0.0
 var _emote := -1
 var _emote_t := 0.0
@@ -1253,8 +1252,7 @@ func _draw_emote() -> void:
 	draw_circle(Vector2.ZERO, 21.0, edge)
 	draw_colored_polygon(PackedVector2Array([Vector2(-5.5, 14), Vector2(5.5, 14), Vector2(0, 23)]), bg)
 	draw_circle(Vector2.ZERO, 19.0, bg)
-	draw_string(EmojiFont, Vector2(-20, 9.5), EMOTES[_emote], HORIZONTAL_ALIGNMENT_CENTER, 40.0, 24,
-		Color(1, 1, 1, a))
+	EmoteArt.draw(self, _emote, Transform2D(0.0, Vector2(s, s), 0.0, center), age, a)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 

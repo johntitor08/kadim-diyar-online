@@ -12,7 +12,7 @@ signal chat_received(sender: String, text: String, is_system: bool)
 
 ## Protokol sürümü: RPC imzaları ya da senkronlanan alanlar değişince artır.
 const VERSION := 6          # ağ protokolü (uyumsuz istemci reddedilir)
-const GAME_VERSION := "1.4.0"
+const GAME_VERSION := "1.4.1"
 const DEFAULT_PORT := 7820  # 7777 bu makinede MyCity sunucusunda
 const WS_PORT_OFFSET := 1   # tarayıcılar için WebSocket portu: DEFAULT_PORT + 1
 const MAX_PLAYERS := 16
