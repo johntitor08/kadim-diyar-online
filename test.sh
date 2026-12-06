@@ -4,6 +4,8 @@
 # Botlar görev alır, ganimet toplar, eşya kuşanır, yetenek kullanır. BotBir şifreli hesap açar;
 # sonra yanlış şifreyle ve şifresiz girişin reddedildiği, ardından başka bir cihaz anahtarıyla
 # doğru şifreyle girince ilerlemenin ve çantanın hesaptan geldiği doğrulanır.
+# BotBir, BotWeb'i gruba çağırır (WebSocket botu kabul eder) ve grup sohbetine yazar; botlar
+# sıralama tablosunu ister. Sunucuda gün 40 sn sürer, gece/gündüz duyurusu da denetlenir.
 D="$(dirname "$(readlink -f "$0")")"
 G="flatpak run org.godotengine.Godot --headless --path $D"
 PORT=7826
@@ -13,10 +15,10 @@ KAYIT_DOSYA="$HOME/.var/app/org.godotengine.Godot/data/godot/app_userdata/Kadim 
 TMP="$(mktemp -d)"
 trap 'pkill -f "^/app/bin/godot-bin.*--port=$PORT"; pkill -f "^/app/bin/godot-bin.*127.0.0.1:$WS_PORT"; rm -rf "$TMP"; rm -f "$KAYIT_DOSYA"' EXIT
 
-timeout 125 $G -- --server --port=$PORT --kayit=user://test_kayit_$PORT.json --test-modu --boss-sure=8 --bolge-boss-sure=10 --sure=84 > "$TMP/sunucu.log" 2>&1 &
+timeout 125 $G -- --server --port=$PORT --kayit=user://test_kayit_$PORT.json --test-modu --boss-sure=8 --bolge-boss-sure=10 --gun-suresi=40 --sure=84 > "$TMP/sunucu.log" 2>&1 &
 PS=$!
 sleep 3
-timeout 55 $G -- --join=127.0.0.1 --port=$PORT --bot --name=BotBir --key=${RUN}bir --sifre=gizli123 --sure=38 > "$TMP/bot1.log" 2>&1 &
+timeout 55 $G -- --join=127.0.0.1 --port=$PORT --bot --bot-davet=BotWeb --name=BotBir --key=${RUN}bir --sifre=gizli123 --sure=38 > "$TMP/bot1.log" 2>&1 &
 P1=$!
 timeout 55 $G -- --join=127.0.0.1 --port=$PORT --bot --bot-bolge=graveyard --bot-pvp --name=BotIki --key=${RUN}iki --sure=38 > "$TMP/bot2.log" 2>&1 &
 P2=$!
@@ -34,6 +36,9 @@ wait $PS
 FAIL=0
 kontrol() { # kontrol <açıklama> <desen> <dosya>
 	if grep -q "$2" "$3"; then echo "OK    $1"; else echo "HATA  $1"; FAIL=1; fi
+}
+kontrol_yok() { # kontrol_yok <açıklama> <olmaması gereken desen> <dosya>
+	if grep -q "$2" "$3"; then echo "HATA  $1"; FAIL=1; else echo "OK    $1"; fi
 }
 kontrol "sunucu açıldı (UDP)"          "Sunucu $PORT portunda" "$TMP/sunucu.log"
 kontrol "sunucu açıldı (WebSocket)"    "WebSocket $WS_PORT portunda" "$TMP/sunucu.log"
@@ -57,6 +62,11 @@ kontrol "çevrimiçi sayısı sunucudan geldi (4 oyuncu)" "\[Çevrimiçi\] 4" "$
 kontrol "emoji diğer oyunculara ulaştı" "\[Emoji\] Bot\(Iki\|Web\|Duello\)" "$TMP/bot1.log"
 kontrol "PvP açıldı"                   "\[PvP\] BotIki PvP açtı" "$TMP/sunucu.log"
 kontrol "PvP düellosu sonuçlandı"      "\[PvP\] Bot\(Iki\|Duello\) yendi" "$TMP/sunucu.log"
+kontrol "grup kuruldu (ENet + WebSocket)" "\[Grup\] BotWeb gruba katıldı: BotBir, BotWeb" "$TMP/sunucu.log"
+kontrol "grup sohbeti grup arkadaşına ulaştı" "\[Sohbet\] \[Grup\] BotBir: Selam grup" "$TMP/bot3.log"
+kontrol_yok "grup sohbeti grup dışına sızmadı" "\[Grup\] BotBir:" "$TMP/bot2.log"
+kontrol "sıralama tablosu geldi"       "\[Sıralama\] 1\. " "$TMP/bot1.log"
+kontrol "gece/gündüz duyurusu istemciye ulaştı" "Gece çöktü\|Gün doğdu" "$TMP/bot1.log"
 kontrol "boss duyurusu istemciye ulaştı" "Kadim Dev .* uyandı" "$TMP/bot1.log"
 kontrol "portal: Mezarlık'a geçildi"   "\[Bölge\] BotIki → Unutulmuş Mezarlık" "$TMP/sunucu.log"
 kontrol "portal: Volkan'a geçildi (WebSocket botu)" "\[Bölge\] BotWeb → Kızıl Volkan" "$TMP/sunucu.log"

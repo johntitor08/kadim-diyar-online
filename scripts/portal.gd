@@ -3,6 +3,7 @@ extends Node2D
 ## Çarpışması yoktur; oyuncu üstüne yürüyünce kendi istemcisi sunucudan geçiş ister.
 
 const Zones := preload("res://scripts/zones.gd")
+const DayNight := preload("res://scripts/daynight.gd")
 
 var index := 0
 var to_zone := "graveyard"
@@ -12,6 +13,8 @@ var _redraw_acc := 0.0
 
 func _ready() -> void:
 	add_to_group("portals")
+	var col: Color = Zones.ZONES[to_zone].color.lightened(0.35) if to_zone != "meadow" else Color(0.55, 1.0, 0.5)
+	DayNight.add_light(self, 200.0, col, 0.9)
 
 
 func _process(delta: float) -> void:

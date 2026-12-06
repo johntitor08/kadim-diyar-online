@@ -1,6 +1,8 @@
 extends StaticBody2D
 ## Haritadaki engeller: ağaç, kaya, kamp ateşi, tüccar tezgâhı, Kâhin. Seed ile üretildiği için senkron gerekmez.
 
+const DayNight := preload("res://scripts/daynight.gd")
+
 var kind := "tree"
 var size := 24.0
 var variant := 0
@@ -37,6 +39,10 @@ func _ready() -> void:
 			shape.radius = size * 0.8
 		"vent":
 			shape.radius = size * 0.75
+	if kind == "campfire":
+		DayNight.add_light(self, 340.0, Color(1.0, 0.62, 0.3), 1.3)
+	elif kind == "vent":
+		DayNight.add_light(self, 120.0, Color(1.0, 0.45, 0.2), 0.8)
 	var cs := CollisionShape2D.new()
 	cs.shape = shape
 	cs.position = Vector2(0, -size * 0.25 if kind in ["rock", "snowrock", "basalt"] else -4.0)

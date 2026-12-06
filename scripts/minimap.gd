@@ -108,7 +108,13 @@ func _draw_zone(zone: String, area: Rect2, detailed: bool) -> void:
 	for p in get_tree().get_nodes_in_group("players"):
 		if p == player or Zones.zone_at(p.position) != zone:
 			continue
-		draw_circle(to_map.call(p.position), 3.0, Color(0.3, 0.9, 1.0))
+		if not p.visible:
+			continue
+		if player.in_party_with(p):
+			draw_circle(to_map.call(p.position), 4.2, Color(0.1, 0.25, 0.1))
+			draw_circle(to_map.call(p.position), 3.4, Color(0.45, 1.0, 0.45))
+		else:
+			draw_circle(to_map.call(p.position), 3.0, Color(1.0, 0.45, 0.4) if p.pvp else Color(0.3, 0.9, 1.0))
 	var me: Vector2 = to_map.call(player.position)
 	var f: Vector2 = player.facing.normalized()
 	draw_colored_polygon(PackedVector2Array([me + f * 7.0, me + f.orthogonal() * 4.0 - f * 3.0,

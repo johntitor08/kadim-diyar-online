@@ -7,6 +7,8 @@ const SkillBar := preload("res://scripts/skillbar.gd")
 const MarketUI := preload("res://scripts/market_ui.gd")
 const Minimap := preload("res://scripts/minimap.gd")
 const Zones := preload("res://scripts/zones.gd")
+const PartyUI := preload("res://scripts/party_ui.gd")
+const LeaderboardUI := preload("res://scripts/leaderboard_ui.gd")
 
 @onready var stats_panel: Control = %StatsPanel
 @onready var name_label: Label = %NameLabel
@@ -29,6 +31,8 @@ var minimap: Control
 var world_map: Control
 var _zone_label: Label
 var skill_bar: Control
+var party: PanelContainer
+var leaderboard: PanelContainer
 var _quest_box: PanelContainer
 var _quest_label: Label
 var _quest_drop: Button
@@ -59,6 +63,12 @@ func _ready() -> void:
 	market = MarketUI.new()
 	market.position = Vector2(12, 214)
 	add_child(market)
+	party = PartyUI.new()
+	party.position = Vector2(12, 222)
+	add_child(party)
+	add_child(party.invite_box)
+	leaderboard = LeaderboardUI.new()
+	add_child(leaderboard)
 	# Sağ üst: bölge adı + mini harita; yardım metni sağ alta
 	var top_right: VBoxContainer = $TopRight
 	_zone_label = Label.new()
@@ -118,7 +128,9 @@ func _ready() -> void:
 		visible = false
 		inventory.visible = false
 		market.visible = false
-		world_map.visible = false)
+		world_map.visible = false
+		leaderboard.visible = false
+		party.invite_box.visible = false)
 	Network.chat_received.connect(_on_chat)
 	chat_input.text_submitted.connect(_on_chat_submitted)
 	chat_input.gui_input.connect(_on_chat_gui_input)
@@ -162,16 +174,18 @@ func _on_game_started() -> void:
 	get_viewport().gui_release_focus()
 	_focus_web_canvas()
 	chat_log.clear()
-	chat_log.append_text("[color=#9aa]Sohbet için Enter'a bas. Çanta: I, görev: kamptaki Kâhin (F).[/color]\n")
+	chat_log.append_text("[color=#9aa]Sohbet için Enter'a bas. Çanta: I, görev: kamptaki Kâhin (F), sıralama: L.\nGrup: sohbete /grup Ad yaz (komutlar: /yardim).[/color]\n")
 
 
 func _process(_delta: float) -> void:
 	if _help_label != null:
-		_help_label.visible = not (inventory.visible or market.visible or world_map.visible)
+		_help_label.visible = not (inventory.visible or market.visible or world_map.visible or leaderboard.visible)
 	if not visible:
 		return
 	var online: int = Network.online_count if Network.online_count >= 0 else get_tree().get_nodes_in_group("players").size()
-	var online_text := "Çevrimiçi: %d   •   %d FPS" % [online, Engine.get_frames_per_second()]
+	var hour := Network.world_hour()
+	var online_text := "Saat %02d:%02d%s   •   Çevrimiçi: %d   •   %d FPS" % [int(hour), int(fmod(hour, 1.0) * 60.0),
+		" (gece)" if Network.is_night() else "", online, Engine.get_frames_per_second()]
 	if online_label.text != online_text:
 		online_label.text = online_text
 	var p = get_tree().get_first_node_in_group("local_player")
@@ -182,6 +196,9 @@ func _process(_delta: float) -> void:
 	inventory.set_player(p)
 	market.set_player(p)
 	minimap.player = p
+	party.player = p
+	party.blocked = market.visible
+	leaderboard.player = p
 	world_map.player = p
 	minimap.visible = p != null
 	dead_label.visible = p != null and p.dead
@@ -264,7 +281,7 @@ var _help_open := false
 ## İlk açılışta tam yardım görünür; bir kez kapatılınca sonraki açılışlarda kapalı başlar.
 func _set_help(open: bool) -> void:
 	_help_open = open
-	_help_label.text = _help_full if open else "H: tuşlar   •   1–9: emoji   •   P: PvP"
+	_help_label.text = _help_full if open else "H: tuşlar   •   1–9: emoji   •   P: PvP   •   L: sıralama   •   /grup Ad"
 	# Kutu içeriğe göre sağ alttan büyüsün (yukarı ve sola).
 	_help_label.offset_left = _help_label.offset_right
 	_help_label.offset_top = _help_label.offset_bottom
@@ -291,6 +308,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("world_map"):
 		world_map.visible = not world_map.visible
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("leaderboard"):
+		leaderboard.toggle()
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("buy_potion"):
 		var p = get_tree().get_first_node_in_group("local_player")
 		if p != null and not p.dead:
@@ -303,10 +323,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				p._say("Tüccar kampta (çayırın ortası)")
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("ui_cancel") and (inventory.visible or market.visible or world_map.visible):
+	elif event.is_action_pressed("ui_cancel") and (inventory.visible or market.visible or world_map.visible \
+			or leaderboard.visible):
 		inventory.visible = false
 		market.visible = false
 		world_map.visible = false
+		leaderboard.visible = false
 		get_viewport().set_input_as_handled()
 
 
@@ -326,5 +348,7 @@ func _on_chat(sender: String, text: String, is_system: bool) -> void:
 	var safe := text.replace("[", "[lb]")
 	if is_system:
 		chat_log.append_text("[color=#f0c060]• %s[/color]\n" % safe)
+	elif sender.begins_with(Network.PARTY_PREFIX):
+		chat_log.append_text("[color=#7fe07f]%s:[/color] [color=#c8f5c8]%s[/color]\n" % [sender.replace("[", "[lb]"), safe])
 	else:
 		chat_log.append_text("[color=#7fc8ff]%s:[/color] %s\n" % [sender.replace("[", "[lb]"), safe])

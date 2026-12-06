@@ -1,7 +1,8 @@
 ﻿# Ağ testi (Windows): ekransız sunucu (test modu) + kendi kendine savaşan üç ENet botu ve bir WebSocket botu.
 # Botlar görev alır, ganimet toplar, eşya kuşanır, yetenek kullanır, emoji atar; BotIki ile BotDuello
 # Mezarlık'ta PvP'de dövüşür. BotBir şifreli hesap açar; yanlış şifre ve şifresiz giriş reddedilir,
-# başka cihaz anahtarıyla doğru şifreyle girince ilerleme hesaptan gelir. test.sh'nin karşılığıdır.
+# başka cihaz anahtarıyla doğru şifreyle girince ilerleme hesaptan gelir. BotBir, BotWeb'i gruba
+# çağırır ve grup sohbetine yazar; botlar sıralamayı ister; gün 40 sn sürer. test.sh'nin karşılığıdır.
 # Kullanım: .\test.ps1   (~100 sn; başarıda 0, başarısızlıkta 1 ile çıkar)
 . "$PSScriptRoot\tools\godot.ps1"
 $ErrorActionPreference = 'Stop'
@@ -50,9 +51,9 @@ function Read-Log([string]$ad) {
 $FAIL = 0
 try {
 	$ps = Start-Godot 'sunucu' @('--server', "--port=$PORT", "--kayit=user://test_kayit_$PORT.json", '--test-modu',
-		'--boss-sure=8', '--bolge-boss-sure=10', '--sure=84')
+		'--boss-sure=8', '--bolge-boss-sure=10', '--gun-suresi=40', '--sure=84')
 	Start-Sleep -Seconds 3
-	$p1 = Start-Godot 'bot1' @('--join=127.0.0.1', "--port=$PORT", '--bot', '--name=BotBir', "--key=${RUN}bir", '--sifre=gizli123', '--sure=38')
+	$p1 = Start-Godot 'bot1' @('--join=127.0.0.1', "--port=$PORT", '--bot', '--bot-davet=BotWeb', '--name=BotBir', "--key=${RUN}bir", '--sifre=gizli123', '--sure=38')
 	$p2 = Start-Godot 'bot2' @('--join=127.0.0.1', "--port=$PORT", '--bot', '--bot-bolge=graveyard', '--bot-pvp', '--name=BotIki', "--key=${RUN}iki", '--sure=38')
 	$p4 = Start-Godot 'bot4' @('--join=127.0.0.1', "--port=$PORT", '--bot', '--bot-bolge=graveyard', '--bot-pvp', '--name=BotDuello', "--key=${RUN}duello", '--sure=38')
 	$p3 = Start-Godot 'bot3' @("--join=ws://127.0.0.1:$WS_PORT", '--bot', '--bot-bolge=volcano', '--name=BotWeb', "--key=${RUN}web", '--sure=38')
@@ -71,6 +72,10 @@ try {
 	function Test-Kontrol([string]$aciklama, [string]$desen, [string]$ad) {
 		# -cmatch: grep gibi büyük/küçük harf duyarlı
 		if ($log[$ad] -cmatch $desen) { Write-Host "OK    $aciklama" } else { Write-Host "HATA  $aciklama"; $script:FAIL = 1 }
+	}
+	function Test-Yok([string]$aciklama, [string]$desen, [string]$ad) {
+		# Desen logda OLMAMALI.
+		if ($log[$ad] -cmatch $desen) { Write-Host "HATA  $aciklama"; $script:FAIL = 1 } else { Write-Host "OK    $aciklama" }
 	}
 	Test-Kontrol 'sunucu açıldı (UDP)'          "Sunucu $PORT portunda" 'sunucu'
 	Test-Kontrol 'sunucu açıldı (WebSocket)'    "WebSocket $WS_PORT portunda" 'sunucu'
@@ -94,6 +99,11 @@ try {
 	Test-Kontrol 'emoji diğer oyunculara ulaştı' '\[Emoji\] Bot(Iki|Web|Duello)' 'bot1'
 	Test-Kontrol 'PvP açıldı'                   '\[PvP\] BotIki PvP açtı' 'sunucu'
 	Test-Kontrol 'PvP düellosu sonuçlandı'      '\[PvP\] Bot(Iki|Duello) yendi' 'sunucu'
+	Test-Kontrol 'grup kuruldu (ENet + WebSocket)' '\[Grup\] BotWeb gruba katıldı: BotBir, BotWeb' 'sunucu'
+	Test-Kontrol 'grup sohbeti grup arkadaşına ulaştı' '\[Sohbet\] \[Grup\] BotBir: Selam grup' 'bot3'
+	Test-Yok 'grup sohbeti grup dışına sızmadı' '\[Grup\] BotBir:' 'bot2'
+	Test-Kontrol 'sıralama tablosu geldi'       '\[Sıralama\] 1\. ' 'bot1'
+	Test-Kontrol 'gece/gündüz duyurusu istemciye ulaştı' 'Gece çöktü|Gün doğdu' 'bot1'
 	Test-Kontrol 'boss duyurusu istemciye ulaştı' 'Kadim Dev .* uyandı' 'bot1'
 	Test-Kontrol "portal: Mezarlık'a geçildi"   '\[Bölge\] BotIki → Unutulmuş Mezarlık' 'sunucu'
 	Test-Kontrol "portal: Volkan'a geçildi (WebSocket botu)" '\[Bölge\] BotWeb → Kızıl Volkan' 'sunucu'

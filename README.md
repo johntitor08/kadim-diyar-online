@@ -14,7 +14,9 @@ Godot 4.6 ile yapılmış, 2D yukarıdan bakışlı çok oyunculu aksiyon RPG.
 - **I**: çanta, **F**: Kâhin'den görev al / teslim et, **N**: dünya haritası
 - **Enter**: sohbet (Esc: iptal), **M**: sesi aç/kapat
 - **1–9**: emoji (👋 😀 😂 😍 😢 😡 👍 🔥 🎉), karakterin üstünde balon olarak herkese görünür
-- **P**: PvP aç/kapa, **H**: tuş yardımını aç/kapa
+- **P**: PvP aç/kapa, **L**: sıralama tablosu, **H**: tuş yardımını aç/kapa
+- Sohbette **/grup Ad**: oyuncuyu gruba çağır, **/kabul** / **/red**, **/ayril**, **/g mesaj**: grup sohbeti,
+  **/yardim**: komut listesi
 
 Kamptan uzaklaştıkça canavarlar güçlenir: Balçık → Kurt → Ork.
 Bir canavar öldüğünde 600 px yakınındaki herkes XP ve altın kazanır, yani grup halinde oynamak avantajlıdır.
@@ -54,6 +56,17 @@ Her seviyede +20 maks. can ve +4 hasar kazanılır. 5 saniye hasar almazsan can�
   birbirine vurabilir (kılıç ve Kasırga; oyuncuya hasar yarıya ölçeklenir). PvP'si açık oyuncunun adı kırmızı,
   ayağının altında kırmızı halka olur. Vuran ve vurulan 10 sn boyunca (güvenli alan dışında) PvP'yi kapatamaz.
   Galibiyetler duyurulur ve sayılır.
+- **Grup:** sohbete `/grup Ad` yazınca o oyuncuya kabul/ret kutusu çıkar (en çok 4 kişi). Grup arkadaşları
+  aynı bölgedeyse uzakta olsalar da birbirinin avından XP, altın, görev ilerlemesi ve ganimet şansı alır;
+  avlayan her grup arkadaşı başına %10 fazla XP verilir. Birbirlerine PvP'de vuramazlar. İsimleri yeşil görünür,
+  mini haritada yeşil nokta olurlar; sol taraftaki grup panelinde seviye, can ve başka bölgedeyse bölge yazar.
+  `/g mesaj` yalnızca gruba gider (sohbette yeşil). Gruplar oturum boyunca sürer, kaydedilmez.
+- **Sıralama (L):** sunucudaki tüm kayıtlı oyuncular ve çevrimiçi misafirler arasında seviye, avlanan canavar
+  ve PvP galibiyeti ilk 10'ları; çevrimiçi olanlar yeşil noktalı, sen altın renkle görünürsün.
+- **Gün/gece:** oyun içi bir gün 12 dakika sürer (saat sağ üstte). Saat sunucunun saatiyle eşitlendiği için
+  herkes aynı anda gece yaşar. Gece 20:00–05:00 arası dünya bölgeye göre kararır (volkan kızıl, buzul mavi),
+  kamp ateşi, portallar, lav gölleri ve oyuncuların çevresi ışık saçar; gece canavarlar %25 fazla XP verir.
+  Gece çöküşü ve gün doğumu sohbette duyurulur.
 - **Emoji:** 1–9 tuşları. Emoji yazı tipi kullanılmaz; 9 simgenin hepsi `scripts/emote_art.gd` içinde kodla
   çizilir ve hafifçe canlandırılır (el sallar, alev titrer, gözyaşı akar), her platformda aynı görünür.
 - **Ses:** tüm efektler kodla sentezlenir (`scripts/sfx.gd`).
@@ -90,14 +103,16 @@ godot --path . -- --foto                         # görsel kontrol: user://foto_
 ```
 Sunucu için ek bayraklar: `--kayit=user://baska.json` (kayıt dosyası), `--boss-sure=60` (boss aralığı, sn),
 `--bolge-boss-sure=60` (Ejderha/Kraken aralığı, sn),
-`--test-modu` (ganimet şansı 6 kat, görevler 2 canavarlık). Her iki tarafta: `--konum-log` (oyuncu konumlarını zaman damgasıyla yazar; senkron ölçümü için). İstemci için: `--key=abc12345` (kayıt anahtarını
-elle ver; diske yazılmaz), `--sifre=gizli` (hesap şifresi), `--bot-pvp` (test botu PvP açıp dövüşür).
+`--test-modu` (ganimet şansı 6 kat, görevler 2 canavarlık), `--gun-suresi=60` (oyun içi bir günün saniyesi;
+istemcilere girişte bildirilir). Her iki tarafta: `--konum-log` (oyuncu konumlarını zaman damgasıyla yazar; senkron ölçümü için). İstemci için: `--key=abc12345` (kayıt anahtarını
+elle ver; diske yazılmaz), `--sifre=gizli` (hesap şifresi), `--bot-pvp` (test botu PvP açıp dövüşür), `--bot-davet=Ad`
+(test botu bu oyuncuyu gruba çağırır; botlar çağrıyı kendiliğinden kabul eder), `--saat=22` (saati sabitler).
 
 ### Betikler
 ```bash
 ./oyna.sh                 # oyunu aç
 ./sunucu.sh [port]        # ekransız sunucu (varsayılan 7820/UDP + 7821/TCP), Ctrl+C ile kapanır
-./test.sh                 # sunucu + iki ENet botu + bir WebSocket botu ile ağ testi (~80 sn)
+./test.sh                 # sunucu + üç ENet botu + bir WebSocket botu ile ağ testi (~100 sn)
 ./deploy/kur.sh           # kalıcı sunucu: systemd kullanıcı servisi "kadim-diyar-sunucu" + tarayıcı tüneli
 ./tools/fragman.sh        # fragman: oyun içinden 30 fps kayıt + kodla üretilen müzik → build/fragman/*.mp4
 ```
@@ -109,7 +124,7 @@ ve Steam'de aranır (`tools/godot.ps1`). Bulunamazsa yolu elle verin: `$env:GODO
 ```powershell
 .\oyna.ps1                              # oyunu aç; argümanlar oyuna gider: .\oyna.ps1 --join=127.0.0.1 --name=Ali
 .\sunucu.ps1 [port]                     # ekransız sunucu (varsayılan 7820/UDP + 7821/TCP), Ctrl+C ile kapanır
-.\test.ps1                              # sunucu + iki ENet botu + bir WebSocket botu ile ağ testi (~80 sn)
+.\test.ps1                              # sunucu + üç ENet botu + bir WebSocket botu ile ağ testi (~100 sn)
 .\tools\fragman.ps1                     # fragman (ffmpeg ve Python 3 + numpy + scipy gerekir)
 ```
 Windows'ta sunucunun portlarına başka bilgisayarlardan ulaşılabilmesi için ilk açılışta çıkan Windows Güvenlik
@@ -130,6 +145,8 @@ Betik çalışmazsa bir kereliğine `powershell -ExecutionPolicy Bypass -File .\
 | `scripts/items.gd`, `scripts/quests.gd` | Eşya üretimi, değerleri ve görev tabloları |
 | `scripts/zones.gd`, `scripts/zone_ground.gd`, `scripts/portal.gd`, `scripts/lava_pool.gd` | Bölgeler, adalar, zemin çizimi, portallar, lav gölleri |
 | `scripts/minimap.gd`, `scripts/market_ui.gd`, `scripts/projectile.gd` | Mini harita / dünya haritası, market penceresi, mermi görüntüsü |
+| `scripts/party_ui.gd`, `scripts/leaderboard_ui.gd` | Grup paneli ve çağrı kutusu, sıralama tablosu (gruplar ve sohbet komutları `network.gd`'de) |
+| `scripts/daynight.gd` | Gün/gece rengi (`CanvasModulate`) ve gece yanan ışıklar |
 | `scripts/enemy.gd` | Sunucu otoriteli yapay zeka; istemciler sadece interpolasyon yapıp çizer |
 | `scripts/hud.gd`, `scripts/inventory_ui.gd`, `scripts/skillbar.gd` | Oyun içi arayüz, çanta, yetenek çubuğu |
 | `scripts/menu.gd`, `scripts/character_creator.gd` | Ana menü ve karakter oluşturma |

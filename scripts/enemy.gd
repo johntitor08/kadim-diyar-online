@@ -286,15 +286,35 @@ func server_take_damage(amount: int, attacker) -> void:
 
 
 func _server_die() -> void:
-	# Yakındaki tüm canlı oyuncular XP kazanır (grup oyunu teşviki)
-	var slayers: PackedStringArray = []
-	for p in get_tree().get_nodes_in_group("players"):
+	# Yakındaki tüm canlı oyuncular XP kazanır (grup oyunu teşviki); bunların aynı bölgedeki
+	# grup arkadaşları uzakta olsalar da pay alır. Grupta avlayan kişi başı %10 fazla XP alır,
+	# gece canavarlar %25 fazla XP verir.
+	var credited: Array = []
+	var all_players := get_tree().get_nodes_in_group("players")
+	for p in all_players:
 		if not p.dead and p.sync_pos.distance_to(position) < 600.0:
-			p.server_add_xp(_data.xp)
-			p.server_add_gold(int(_data.gold * randf_range(0.8, 1.2)))
-			p.server_on_kill(enemy_type)
-			p.server_roll_loot(enemy_type)
-			slayers.append(p.player_name)
+			credited.append(p)
+	for p in credited.duplicate():
+		if p.party_id == 0:
+			continue
+		for q in all_players:
+			if q not in credited and q.in_party_with(p) and not q.dead and Zones.zone_at(q.sync_pos) == zone:
+				credited.append(q)
+				if Network.test_mode:
+					print("[Grup] %s grup payı aldı: %s" % [q.player_name, _data.name])
+	var night_mult := 1.25 if Network.is_night() else 1.0
+	var slayers: PackedStringArray = []
+	for p in credited:
+		var mates := 0
+		for q in credited:
+			if q != p and q.in_party_with(p):
+				mates += 1
+		p.server_add_xp(int(round(_data.xp * night_mult * (1.0 + 0.1 * mates))))
+		p.server_add_gold(int(_data.gold * randf_range(0.8, 1.2)))
+		p.server_on_kill(enemy_type)
+		p.server_roll_loot(enemy_type)
+		p.kills += 1
+		slayers.append(p.player_name)
 	if enemy_type == "boss" or _data.get("boss", false):
 		Network.broadcast_system("%s yenildi! Kahramanlar: %s" % [_data.name, ", ".join(slayers) if not slayers.is_empty() else "kimse"])
 	if zone != "meadow" or _data.get("boss", false):

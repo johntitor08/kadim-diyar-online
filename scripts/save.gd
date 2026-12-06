@@ -60,6 +60,11 @@ func account_of_key(key: String) -> String:
 	return ""
 
 
+## Tüm oyuncu kayıtları (anahtar -> kayıt); sıralama tablosu için, değiştirmeyin.
+func all_players() -> Dictionary:
+	return _players
+
+
 func count() -> int:
 	return _players.size()
 

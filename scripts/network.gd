@@ -9,10 +9,11 @@ signal join_failed(reason: String)
 signal player_registered(id: int, player_name: String)
 signal player_left(id: int)
 signal chat_received(sender: String, text: String, is_system: bool)
+signal party_invited(from_name: String)
 
 ## Protokol sürümü: RPC imzaları ya da senkronlanan alanlar değişince artır.
-const VERSION := 6          # ağ protokolü (uyumsuz istemci reddedilir)
-const GAME_VERSION := "1.4.1"
+const VERSION := 7          # ağ protokolü (uyumsuz istemci reddedilir)
+const GAME_VERSION := "1.5.0"
 const DEFAULT_PORT := 7820  # 7777 bu makinede MyCity sunucusunda
 const WS_PORT_OFFSET := 1   # tarayıcılar için WebSocket portu: DEFAULT_PORT + 1
 const MAX_PLAYERS := 16
@@ -26,6 +27,10 @@ const AUTH_ROUNDS := 2000         # sunucudaki şifre özeti tur sayısı
 const AUTH_MAX_FAILS := 5         # bu kadar yanlış denemeden sonra ...
 const AUTH_LOCK_SECONDS := 30.0   # ... hesap bu kadar saniye kilitlenir
 const MSG_WRONG_PASSWORD := "Şifre yanlış."
+const PARTY_MAX := 4
+const PARTY_INVITE_TIME := 60.0
+const PARTY_PREFIX := "[Grup] "   # grup sohbeti göndereninin önüne eklenir (arayüz yeşil gösterir)
+const COMMAND_HELP := "Komutlar: /grup Ad (gruba çağır) • /kabul • /red • /ayril (gruptan çık) • /g mesaj (grup sohbeti)"
 
 var player_names: Dictionary = {}  # peer_id -> isim (yalnızca sunucuda dolu)
 var player_keys: Dictionary = {}   # peer_id -> kayıt anahtarı (yalnızca sunucuda dolu)
@@ -51,6 +56,14 @@ var save_path := "user://kayit.json"
 var boss_interval := 240.0
 var zone_boss_interval := 180.0  # Ejderha / Kraken: bölgede oyuncu varken bu kadar saniyede bir
 var pos_log := false   # --konum-log: oyuncu konumlarını zaman damgasıyla yazar (senkron ölçümü)
+## Gün/gece: oyun içi bir gün bu kadar saniye sürer; saat sunucunun saatinden hesaplanır.
+var day_length := 720.0
+var clock_offset := 0.0   # sunucu saati - yerel saat (giriş sırasında eşitlenir)
+var forced_hour := -1.0   # --saat=H: saati sabitler (görsel kontrol)
+var bot_invite := ""      # --bot-davet=Ad: test botu bu oyuncuyu gruba çağırır
+var _parties := {}        # sunucu: grup no -> [peer_id]
+var _party_invites := {}  # sunucu: çağrılan peer -> [çağıran peer, bitiş zamanı]
+var _next_party := 1
 var test_mode := false  # --test-modu: ganimet şansı yüksek, görevler kısa, portal seviyesi yok, başlangıç altını 500
 
 
@@ -349,6 +362,8 @@ func _on_peer_disconnected(id: int) -> void:
 	if not multiplayer.is_server() or not player_names.has(id):
 		return
 	var left_name: String = player_names[id]
+	_party_leave(id, false)
+	_party_invites.erase(id)
 	player_names.erase(id)
 	player_left.emit(id)
 	player_keys.erase(id)
@@ -377,7 +392,7 @@ func _register(player_name: String, key: String, version: int, look: Dictionary 
 	player_names[id] = player_name
 	player_keys[id] = login.key
 	player_looks[id] = Look.sanitize(look)
-	_login_ok.rpc_id(id, login.get("note", ""))
+	_login_ok.rpc_id(id, login.get("note", ""), Time.get_unix_time_from_system(), day_length)
 	var dual := multiplayer.multiplayer_peer as DualPeer
 	var via := " (tarayıcı)" if dual != null and dual.is_web_peer(id) else ""
 	print("[Ağ] %s kaydoldu%s." % [player_names[id], via])
@@ -395,7 +410,9 @@ func _rejected(reason: String) -> void:
 
 ## Sunucu girişi kabul etti: "Beni hatırla" açıksa ön özet saklanır.
 @rpc("authority", "reliable")
-func _login_ok(note: String) -> void:
+func _login_ok(note: String, server_time: float, server_day_length: float) -> void:
+	clock_offset = server_time - Time.get_unix_time_from_system()
+	day_length = clampf(server_day_length, 10.0, 86400.0)
 	_remember_login()
 	if not note.is_empty():
 		_login_note(note)
@@ -433,7 +450,11 @@ func _server_chat(text: String) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if not player_names.has(id):
 		return
-	_receive_chat.rpc(player_names[id], text.strip_edges().left(200), false)
+	text = text.strip_edges().left(200)
+	if text.begins_with("/"):
+		_server_command(id, text)
+		return
+	_receive_chat.rpc(player_names[id], text, false)
 
 
 func broadcast_system(text: String) -> void:
@@ -511,3 +532,184 @@ func _receive_chat(sender: String, text: String, is_system: bool) -> void:
 func _sanitize_name(n: String) -> String:
 	n = n.strip_edges().replace("[", "").replace("]", "").left(16)
 	return n if not n.is_empty() else "Gezgin"
+
+
+# --- Saat (gün/gece) ---
+
+## Oyun içi saat (0–24). Herkeste aynı: sunucunun saati + gün uzunluğu.
+func world_hour() -> float:
+	if forced_hour >= 0.0:
+		return forced_hour
+	var t := Time.get_unix_time_from_system() + clock_offset
+	return fmod(t, day_length) / day_length * 24.0
+
+
+func is_night() -> bool:
+	var h := world_hour()
+	return h >= 20.0 or h < 5.0
+
+
+# --- Sohbet komutları ve grup (yalnızca sunucu) ---
+
+func _server_command(id: int, text: String) -> void:
+	var parts := text.substr(1).strip_edges().split(" ", false, 1)
+	var cmd := parts[0].to_lower() if parts.size() > 0 else ""
+	var arg := parts[1].strip_edges() if parts.size() > 1 else ""
+	match cmd:
+		"grup", "davet", "parti", "party", "invite":
+			_party_invite(id, arg)
+		"kabul", "accept":
+			_party_accept(id)
+		"red", "reddet", "decline":
+			_party_decline(id)
+		"ayril", "ayrıl", "leave":
+			_party_leave(id, true)
+		"g", "p":
+			_party_say(id, arg)
+		"yardim", "yardım", "help", "komutlar":
+			send_private(id, COMMAND_HELP)
+		_:
+			send_private(id, "Bilinmeyen komut: /%s  (%s)" % [cmd, COMMAND_HELP])
+
+
+func player_node(id: int) -> Node:
+	for p in get_tree().get_nodes_in_group("players"):
+		if p.peer_id == id and not p.is_queued_for_deletion():
+			return p
+	return null
+
+
+func _peer_by_name(n: String) -> int:
+	n = n.to_lower()
+	for id in player_names:
+		if str(player_names[id]).to_lower() == n:
+			return id
+	return 0
+
+
+func party_of(id: int) -> int:
+	for pid in _parties:
+		if id in _parties[pid]:
+			return pid
+	return 0
+
+
+func _set_party(id: int, pid: int) -> void:
+	var p := player_node(id)
+	if p != null:
+		p.party_id = pid
+
+
+func _party_notify(pid: int, text: String) -> void:
+	for m in _parties.get(pid, []):
+		send_private(m, text)
+
+
+func _party_invite(id: int, target_name: String) -> void:
+	if target_name.is_empty():
+		send_private(id, "Kimi çağıracaksın? Örnek: /grup %s" % "Ad")
+		return
+	var target := _peer_by_name(target_name)
+	if target == 0:
+		send_private(id, "Oyunda \"%s\" adında biri yok." % target_name)
+		return
+	if target == id:
+		send_private(id, "Kendini gruba çağıramazsın.")
+		return
+	var pid := party_of(id)
+	if pid != 0 and _parties[pid].size() >= PARTY_MAX:
+		send_private(id, "Grup dolu (en çok %d kişi)." % PARTY_MAX)
+		return
+	if party_of(target) != 0:
+		send_private(id, "%s zaten bir grupta." % player_names[target])
+		return
+	_party_invites[target] = [id, Time.get_ticks_msec() * 0.001 + PARTY_INVITE_TIME]
+	send_private(id, "%s gruba çağrıldı." % player_names[target])
+	send_private(target, "%s seni grubuna çağırıyor. Kabul: /kabul  •  Reddet: /red" % player_names[id])
+	if target == multiplayer.get_unique_id():
+		_party_invited(player_names[id])
+	else:
+		_party_invited.rpc_id(target, player_names[id])
+	print("[Grup] %s, %s oyuncusunu çağırdı" % [player_names[id], player_names[target]])
+
+
+func _party_accept(id: int) -> void:
+	var inv = _party_invites.get(id)
+	_party_invites.erase(id)
+	if inv == null or Time.get_ticks_msec() * 0.001 > inv[1] or not player_names.has(inv[0]):
+		send_private(id, "Bekleyen grup çağrısı yok.")
+		return
+	if party_of(id) != 0:
+		send_private(id, "Zaten bir gruptasın (/ayril ile çık).")
+		return
+	var from: int = inv[0]
+	var pid := party_of(from)
+	if pid == 0:
+		pid = _next_party
+		_next_party += 1
+		_parties[pid] = [from]
+		_set_party(from, pid)
+	if _parties[pid].size() >= PARTY_MAX:
+		send_private(id, "Grup dolu.")
+		return
+	_parties[pid].append(id)
+	_set_party(id, pid)
+	var names: PackedStringArray = []
+	for m in _parties[pid]:
+		names.append(player_names.get(m, "?"))
+	_party_notify(pid, "%s gruba katıldı (%d/%d): %s" % [player_names[id], _parties[pid].size(), PARTY_MAX, ", ".join(names)])
+	print("[Grup] %s gruba katıldı: %s" % [player_names[id], ", ".join(names)])
+
+
+func _party_decline(id: int) -> void:
+	var inv = _party_invites.get(id)
+	_party_invites.erase(id)
+	if inv == null:
+		send_private(id, "Bekleyen grup çağrısı yok.")
+		return
+	send_private(id, "Çağrı reddedildi.")
+	send_private(inv[0], "%s grup çağrını reddetti." % player_names.get(id, "?"))
+
+
+func _party_leave(id: int, verbose: bool) -> void:
+	var pid := party_of(id)
+	if pid == 0:
+		if verbose:
+			send_private(id, "Bir grupta değilsin.")
+		return
+	_parties[pid].erase(id)
+	_set_party(id, 0)
+	if verbose:
+		send_private(id, "Gruptan ayrıldın.")
+	var who: String = player_names.get(id, "?")
+	print("[Grup] %s gruptan ayrıldı" % who)
+	if _parties[pid].size() <= 1:
+		for m in _parties[pid]:
+			_set_party(m, 0)
+			send_private(m, "%s ayrıldı, grup dağıldı." % who)
+		_parties.erase(pid)
+	else:
+		_party_notify(pid, "%s gruptan ayrıldı." % who)
+
+
+func _party_say(id: int, text: String) -> void:
+	var pid := party_of(id)
+	if pid == 0:
+		send_private(id, "Bir grupta değilsin. Grup kurmak için: /grup Ad")
+		return
+	if text.is_empty():
+		return
+	var sender := PARTY_PREFIX + str(player_names[id])
+	for m in _parties[pid]:
+		if m == multiplayer.get_unique_id():
+			_receive_chat(sender, text, false)
+		else:
+			_receive_chat.rpc_id(m, sender, text, false)
+
+
+## Sunucudan: biri seni gruba çağırdı (arayüz kabul/ret kutusu gösterir; test botu kabul eder).
+@rpc("authority", "reliable")
+func _party_invited(from_name: String) -> void:
+	party_invited.emit(from_name)
+	if bot_mode:
+		get_tree().create_timer(1.0).timeout.connect(send_chat.bind("/kabul"))

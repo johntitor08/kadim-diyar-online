@@ -1,6 +1,8 @@
 extends Node2D
 ## Volkandaki lav gölü: parlayarak kaynar. İçine giren oyuncu sunucuda yanar (player.gd).
 
+const DayNight := preload("res://scripts/daynight.gd")
+
 var radius := 80.0
 var _t := 0.0
 var _redraw_acc := 0.0
@@ -9,6 +11,7 @@ var _redraw_acc := 0.0
 func _ready() -> void:
 	_t = randf() * 10.0
 	z_index = -1
+	DayNight.add_light(self, radius * 2.6, Color(1.0, 0.45, 0.15), 1.0)
 
 
 func _process(delta: float) -> void:

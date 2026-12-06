@@ -27,6 +27,8 @@ const ZoneGround := preload("res://scripts/zone_ground.gd")
 const Portal := preload("res://scripts/portal.gd")
 const LavaPool := preload("res://scripts/lava_pool.gd")
 const GroundChunk := preload("res://scripts/ground_chunk.gd")
+const DayNight := preload("res://scripts/daynight.gd")
+const BOARD_SIZE := 10
 ## Bölge boss'ları: [tür, doğduğu yer, duyuru]
 const ZONE_BOSSES := {
 	"volcano": ["dragon", Vector2(12600, 700), "Ejderha Kızıl Volkan'ın tepesinde uyandı!"],
@@ -68,6 +70,24 @@ func _ready() -> void:
 	Network.player_registered.connect(_on_player_registered)
 	Network.player_left.connect(_on_player_left)
 	enemy_timer.timeout.connect(_on_enemy_timer)
+	if DisplayServer.get_name() != "headless":
+		add_child(DayNight.new())
+
+
+var _was_night = null
+
+
+## Sunucu: gece çöküşünü ve gün doğumunu duyurur.
+func _process(_delta: float) -> void:
+	if not _hosting:
+		_was_night = null
+		return
+	var n := Network.is_night()
+	if _was_night != null and n != _was_night:
+		var msg := "Gece çöktü: canavarlar %25 daha fazla XP veriyor." if n else "Gün doğdu."
+		print("[Gün] " + msg)
+		Network.broadcast_system(msg)
+	_was_night = n
 
 
 # --- Harita ---
@@ -253,6 +273,7 @@ func _on_player_registered(id: int, player_name: String) -> void:
 	})
 	p.save_key = key
 	p.pvp_kills = clampi(_num(rec.get("pvp_kills"), 0), 0, 999999)
+	p.kills = clampi(_num(rec.get("kills"), 0), 0, 99999999)
 	var items: Array = rec.get("inv") if rec.get("inv") is Array else []
 	p.server_set_inventory(items, rec.get("weapon", {}), rec.get("armor", {}))
 	if id == multiplayer.get_unique_id():
@@ -389,8 +410,41 @@ func _store_player(p) -> void:
 		"name": p.player_name, "level": p.level, "xp": p.xp, "gold": p.gold, "potions": p.potions,
 		"inv": p.inv, "weapon": p.weapon, "armor": p.armor,
 		"quest": {"kind": p.quest_kind, "have": p.quest_have, "need": p.quest_need} if p.quest_kind != "" else {},
-		"pvp_kills": p.pvp_kills,
+		"pvp_kills": p.pvp_kills, "kills": p.kills,
 	})
+
+
+## Sıralama: kayıttaki tüm oyuncular + çevrimiçi misafirler; çevrimiçi olanların güncel değerleri.
+## Her liste [ad, değer, çevrimiçi mi] satırlarından oluşur.
+func leaderboard() -> Dictionary:
+	var rows := {}
+	var saved := _save.all_players()
+	for key in saved:
+		var r = saved[key]
+		if r is Dictionary:
+			rows[key] = [str(r.get("name", "?")), _num(r.get("level"), 1), _num(r.get("xp"), 0),
+				_num(r.get("kills"), 0), _num(r.get("pvp_kills"), 0), false]
+	for p in players.get_children():
+		var key: String = p.save_key if not p.save_key.is_empty() else "misafir:%d" % p.peer_id
+		rows[key] = [p.player_name, p.level, p.xp, p.kills, p.pvp_kills, true]
+	var list: Array = rows.values()
+	var out := {"total": list.size()}
+	list.sort_custom(func(a, b): return a[1] > b[1] or (a[1] == b[1] and a[2] > b[2]))
+	out["level"] = _board_top(list, 1)
+	list.sort_custom(func(a, b): return a[3] > b[3])
+	out["kills"] = _board_top(list, 3)
+	list.sort_custom(func(a, b): return a[4] > b[4])
+	out["pvp"] = _board_top(list, 4)
+	return out
+
+
+func _board_top(list: Array, col: int) -> Array:
+	var top := []
+	for r in list:
+		if top.size() >= BOARD_SIZE or (col != 1 and int(r[col]) <= 0):
+			break
+		top.append([r[0], r[col], r[5]])
+	return top
 
 
 func _save_all() -> void:

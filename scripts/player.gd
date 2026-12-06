@@ -62,12 +62,20 @@ var dead := false
 var net_zone := "meadow"  ## sunucudan (StatsSync): bulunduğu bölge
 ## PvP açık mı (StatsSync). İki oyuncunun da açık olması ve ikisinin de güvenli alan dışında
 ## olması gerekir. Açıkken isim kırmızı, ayak altında kırmızı halka.
-var pvp := false:
-	set(value):
-		pvp = value
-		if is_node_ready():
-			$NameLabel.modulate = Color(1.0, 0.5, 0.45) if pvp else Color.WHITE
+var pvp := false
 var pvp_kills := 0  ## PvP galibiyeti (StatsSync, kayıtta saklanır)
+## Grup numarası (StatsSync; 0 = grupsuz). Aynı gruptakiler birbirine PvP'de vuramaz, avı paylaşır,
+## isimleri yeşil görünür. Gruplar sunucuda tutulur (network.gd).
+var party_id := 0
+var kills := 0  ## sunucu: avlanan canavar sayısı (kayıtta saklanır, sıralamada görünür)
+## Sıralama tablosu (sahibinde): {"level": [[ad, sv]...], "kills": [...], "pvp": [...]}
+signal leaderboard_changed
+var client_leaderboard := {}
+var _server_board_at := -10.0
+var _bot_board_wait := 6.0
+var _bot_invite_wait := 4.0
+var _bot_party_said := false
+var _name_col := Color.WHITE
 var _server_pvp_lock_until := 0.0
 var gold := 0: set = _set_gold
 var potions := 0: set = _set_potions
@@ -91,6 +99,7 @@ const POS_SEND_INTERVAL := 1.0 / 30.0
 const RESPAWN_INVULN := 2.0
 ## 1–9 tuşlarındaki emojiler; yazı tipi kullanılmaz, scripts/emote_art.gd kodla çizer.
 const EmoteArt := preload("res://scripts/emote_art.gd")
+const DayNight := preload("res://scripts/daynight.gd")
 const EMOTES: Array = EmoteArt.NAMES
 const EMOTE_TIME := 2.6
 const PVP_DAMAGE_SCALE := 0.5   # oyuncuya vuruş canavara vuruşun yarısı (düellolar uzasın)
@@ -164,7 +173,8 @@ func _ready() -> void:
 	add_to_group("players")
 	_born_ms = Time.get_ticks_msec()
 	$NameLabel.text = player_name
-	pvp = pvp  # doğarken gelen PvP durumu isim rengine yansısın
+	if not Network.is_dedicated:
+		DayNight.add_light(self, 150.0, Color(1.0, 0.85, 0.6), 0.55, Vector2(0, -16))
 	sync_pos = position
 	net_pos = position
 	_first_net_pos = position
@@ -331,8 +341,28 @@ func _physics_process(delta: float) -> void:
 	_heal_fx = maxf(_heal_fx - delta, 0.0)
 	_flash = maxf(_flash - delta, 0.0)
 	_emote_t = maxf(_emote_t - delta, 0.0)
-	if not Network.is_dedicated and FX.on_screen(position):
-		queue_redraw()
+	if not Network.is_dedicated:
+		_update_name_color()
+		if FX.on_screen(position):
+			queue_redraw()
+
+
+## İsim rengi: PvP açıksa kırmızı, yerel oyuncunun grup arkadaşıysa yeşil.
+func _update_name_color() -> void:
+	var col := Color.WHITE
+	if pvp:
+		col = Color(1.0, 0.5, 0.45)
+	elif party_id != 0 and not is_multiplayer_authority():
+		var me = get_tree().get_first_node_in_group("local_player")
+		if me != null and me.party_id == party_id:
+			col = Color(0.55, 1.0, 0.55)
+	if col != _name_col:
+		_name_col = col
+		$NameLabel.modulate = col
+
+
+func in_party_with(other) -> bool:
+	return other != null and party_id != 0 and other.party_id == party_id
 
 
 var _pos_log_acc := 0.0
@@ -447,7 +477,7 @@ func _req_pvp(on: bool) -> void:
 
 ## Sunucu: bu oyuncu diğerine PvP'de vurabilir mi?
 func can_pvp(other) -> bool:
-	return other != self and pvp and other.pvp and not dead and not other.dead \
+	return other != self and pvp and other.pvp and not dead and not other.dead and not in_party_with(other) \
 		and not Zones.in_safe_area(sync_pos) and not Zones.in_safe_area(other.sync_pos)
 
 
@@ -545,6 +575,18 @@ func try_skill(id: String) -> void:
 # --- Test botu: görev alır, tüccara uğrar, avlanır, eşya kuşanır, yetenek kullanır ---
 
 func _bot_think(delta: float) -> Vector2:
+	_bot_board_wait -= delta
+	if _bot_board_wait <= 0.0:
+		_bot_board_wait = 25.0
+		try_leaderboard()
+	if Network.bot_invite != "":
+		_bot_invite_wait -= delta
+		if party_id == 0 and _bot_invite_wait <= 0.0:
+			_bot_invite_wait = 8.0
+			Network.send_chat("/grup " + Network.bot_invite)
+		elif party_id != 0 and not _bot_party_said:
+			_bot_party_said = true
+			Network.send_chat("/g Selam grup, avlanalım!")
 	_bot_emote_wait -= delta
 	if _bot_emote_wait <= 0.0:
 		_bot_emote_wait = randf_range(5.0, 9.0)
@@ -582,7 +624,7 @@ func _bot_think(delta: float) -> Vector2:
 			try_toggle_pvp()
 		# Yakındaki PvP'si açık oyuncu canavardan önce gelir (güvenli alan dışında).
 		for other in get_tree().get_nodes_in_group("players"):
-			if other == self or not other.pvp or other.dead or not other.visible \
+			if other == self or not other.pvp or other.dead or not other.visible or in_party_with(other) \
 					or Zones.in_safe_area(other.position) or Zones.in_safe_area(position):
 				continue
 			var d: float = position.distance_to(other.position)
@@ -997,6 +1039,42 @@ func _market_sync(data: Dictionary) -> void:
 	client_market = data.duplicate(true)
 	client_market["received"] = Time.get_ticks_msec()
 	market_changed.emit()
+
+
+# --- Sıralama tablosu ---
+
+func try_leaderboard() -> void:
+	_req_leaderboard.rpc_id(1)
+
+
+@rpc("authority", "call_local", "reliable")
+func _req_leaderboard() -> void:
+	if not multiplayer.is_server():
+		return
+	var now := Time.get_ticks_msec() * 0.001
+	if now - _server_board_at < 1.0:
+		return
+	_server_board_at = now
+	var world = get_tree().get_first_node_in_group("world")
+	if world == null:
+		return
+	var data: Dictionary = world.leaderboard()
+	if peer_id == multiplayer.get_unique_id():
+		_leaderboard_sync(data)
+	elif Network.player_names.has(peer_id):
+		_leaderboard_sync.rpc_id(peer_id, data)
+
+
+@rpc("any_peer", "reliable")
+func _leaderboard_sync(data: Dictionary) -> void:
+	if multiplayer.get_remote_sender_id() > 1:
+		return
+	client_leaderboard = data
+	if Network.bot_mode:
+		var top: Array = data.get("level", [])
+		if not top.is_empty():
+			print("[Sıralama] 1. %s Sv %d (%d oyuncu)" % [top[0][0], top[0][1], int(data.get("total", 0))])
+	leaderboard_changed.emit()
 
 
 # --- Görevler (sunucu) ---

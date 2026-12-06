@@ -55,6 +55,12 @@ func _ready() -> void:
 			Network.test_mode = true
 		elif a.begins_with("--bolge-boss-sure="):
 			Network.zone_boss_interval = maxf(a.get_slice("=", 1).to_float(), 5.0)
+		elif a.begins_with("--saat="):
+			Network.forced_hour = fmod(absf(a.get_slice("=", 1).to_float()), 24.0)
+		elif a.begins_with("--gun-suresi="):
+			Network.day_length = maxf(a.get_slice("=", 1).to_float(), 10.0)
+		elif a.begins_with("--bot-davet="):
+			Network.bot_invite = a.substr(a.find("=") + 1)
 		elif a == "--bot-pvp":
 			Network.bot_pvp = true
 		elif a.begins_with("--bot-bolge="):
@@ -70,6 +76,8 @@ func _ready() -> void:
 		$Menu.name_edit.text = Network.local_name
 
 	if fragman:
+		if Network.forced_hour < 0.0:
+			Network.forced_hour = 12.0  # fragman gündüz çekilir
 		add_child(preload("res://scripts/trailer.gd").new())
 	elif foto:
 		Network.client_key = "fototest0001"
@@ -88,6 +96,8 @@ func _ready() -> void:
 ## Görsel kontrol: karakter oluşturma, kamp + arayüz, market, bölgeler, dünya haritası, kapak.
 func _foto() -> void:
 	$Menu.name_edit.text = "Gezgin"  # gerçek oyuncu adı herkese açık görüntülere girmesin
+	if Network.forced_hour < 0.0:
+		Network.forced_hour = 12.0  # görüntüler gündüz; gece karesi sonda
 	await get_tree().create_timer(0.8).timeout
 	await _shot("foto_0_karakter")
 	Network.host(Network.DEFAULT_PORT + 9, "Gezgin")
@@ -144,6 +154,30 @@ func _foto() -> void:
 	me.hp = me.max_hp
 	await get_tree().create_timer(1.2).timeout
 	await _shot("foto_8_kapak")
+	# Gece kampta: kamp ateşi, portal ve oyuncu ışığı
+	$HUD.visible = true
+	Network.forced_hour = 22.0
+	me._server_teleport(Vector2(1640, 1660))
+	me.hp = me.max_hp
+	# Grup arkadaşı (bağlantısı olmayan örnek karakter): yeşil isim, grup paneli, mini haritada yeşil nokta
+	var mate = world.player_spawner.spawn({"id": 77, "name": "Yoldaş", "pos": Vector2(1720, 1700),
+		"look": preload("res://scripts/look.gd").random_look(), "level": 12, "xp": 0, "gold": 0, "potions": 0,
+		"weapon": Items.make("weapon", 1, 12), "armor": {}, "quest_kind": "", "quest_need": 0, "quest_have": 0})
+	mate.hp = int(mate.max_hp * 0.6)
+	me.party_id = 1
+	mate.party_id = 1
+	await get_tree().create_timer(1.5).timeout
+	await _shot("foto_9_gece")
+	# Sıralama tablosu (örnek isimlerle; gerçek oyuncu adı görünmesin)
+	me.client_leaderboard = {"total": 37,
+		"level": [["Ayaz", 21, false], ["Gezgin", 14, true], ["Ece", 12, false], ["Kaan", 9, false], ["Deniz", 7, false]],
+		"kills": [["Ayaz", 1840, false], ["Ece", 910, false], ["Gezgin", 655, true], ["Kaan", 300, false]],
+		"pvp": [["Kaan", 12, false], ["Gezgin", 5, true], ["Ayaz", 2, false]]}
+	$HUD.leaderboard.visible = true
+	$HUD.leaderboard.set_process(false)  # sunucudan yenilenip örnek veri silinmesin
+	$HUD.leaderboard.queue_redraw()
+	await get_tree().create_timer(0.5).timeout
+	await _shot("foto_10_siralama")
 	get_tree().quit()
 
 
