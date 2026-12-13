@@ -4,3 +4,6 @@
 build/
 *.tmp
 .claude/
+
+# Ham indirilen asset paketleri (assets/ altina ayiklandi)
+assets/_indirilen/

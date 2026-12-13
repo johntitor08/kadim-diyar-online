@@ -5,40 +5,6 @@
 [ext_resource type="Script" path="res://scripts/hud.gd" id="3_hud"]
 [ext_resource type="Script" path="res://scripts/menu.gd" id="4_menu"]
 
-[sub_resource type="StyleBoxFlat" id="Style_panel"]
-content_margin_left = 12.0
-content_margin_top = 10.0
-content_margin_right = 12.0
-content_margin_bottom = 10.0
-bg_color = Color(0.08, 0.07, 0.06, 0.78)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.62, 0.48, 0.25, 0.9)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
-
-[sub_resource type="StyleBoxFlat" id="Style_menu"]
-content_margin_left = 28.0
-content_margin_top = 24.0
-content_margin_right = 28.0
-content_margin_bottom = 24.0
-bg_color = Color(0.1, 0.085, 0.07, 0.95)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.72, 0.55, 0.28, 1)
-corner_radius_top_left = 12
-corner_radius_top_right = 12
-corner_radius_bottom_right = 12
-corner_radius_bottom_left = 12
-shadow_color = Color(0, 0, 0, 0.5)
-shadow_size = 12
-
 [sub_resource type="StyleBoxFlat" id="Style_bar_bg"]
 bg_color = Color(0.05, 0.05, 0.05, 0.9)
 corner_radius_top_left = 4
@@ -115,7 +81,7 @@ offset_top = 12.0
 offset_right = 312.0
 offset_bottom = 120.0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("Style_panel")
+theme_type_variation = &"HudPanel"
 
 [node name="VBox" type="VBoxContainer" parent="HUD/StatsPanel"]
 layout_mode = 2
@@ -319,7 +285,7 @@ grow_vertical = 2
 
 [node name="Panel" type="PanelContainer" parent="Menu/Center"]
 layout_mode = 2
-theme_override_styles/panel = SubResource("Style_menu")
+theme_type_variation = &"MenuPanel"
 
 [node name="VBox" type="VBoxContainer" parent="Menu/Center/Panel"]
 custom_minimum_size = Vector2(420, 0)

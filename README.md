@@ -42,7 +42,11 @@ Her seviyede +20 maks. can ve +4 hasar kazanılır. 5 saniye hasar almazsan can�
   (ya da aynı tarayıcıdan) aynı sunucuya döndüğünde kaldığın yerden devam edersin. Kimlik `user://kimlik.cfg`
   içindeki rastgele anahtardır (isim değiştirmek kaydı etkilemez). Sunucu kaydı `user://kayit.json`
   dosyasına, oyuncu ayrılınca ve 20 saniyede bir yazar.
-- **Ses:** tüm efektler kodla sentezlenir (`scripts/sfx.gd`).
+- **Ses ve müzik:** müzik bölgeye, kampa ve yakındaki boss'a göre değişir; efektlerin bir kısmı hazır ses
+  dosyası, kalanı kodla sentezlenir (`scripts/sfx.gd`).
+- **Arayüz:** tema `assets/arayuz/tema.res` (`tools/make_ui_theme.gd` üretir), ikonlar `assets/arayuz/ikonlar/`.
+- **Hazır assetler ve lisanslar:** `assets/LISANSLAR.md`. İkonlar game-icons.net'ten (Lorc, Delapouite,
+  Zeromancer; CC BY 3.0, atıf gerekir); diğer tüm görsel ve sesler CC0 (Kenney, OpenGameArt).
 - **Tuşlar** hem fiziksel konumla hem harfle tanımlıdır (farklı klavye düzenlerinde ve tuş kodunu gizleyen
   tarayıcılarda da çalışsın diye). Tarayıcıda oyuna her tıklamada klavye odağı oyun alanına alınır.
 
