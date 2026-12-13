@@ -77,7 +77,9 @@ Her seviyede +20 maks. can ve +4 hasar kazanılır. 5 saniye hasar almazsan can�
   giriş kutuları, ipuçları ve beceri yuvalarını çizer; onay kutusu, kaydırma çubuğu ve ayraçlar
   `scripts/ui_theme.gd` ile varsayılan temaya eklenir (proje teması önce gelir). İkonlar `assets/arayuz/ikonlar/`.
 - **Sprite'lar:** oyuncular, ağaç, kaya, karlı çam, ölü ağaç, kamp evleri ve çayır süsleri hazır Kenney
-  sprite'ı (`scripts/look.gd`, `scripts/sprites.gd`); canavarlar ve NPC'ler kodla çizilir.
+  sprite'ı (`scripts/look.gd`, `scripts/sprites.gd`). Balçık, Lav Balçığı, Ork, Yeti, Buz Golemi, Ateş İblisi ve
+  Kadim Dev Monster Builder parçalarından birleştirilir, yürürken kol ve bacakları oynar (`scripts/monsters.gd`).
+  Kurt, iskelet, hayalet, zombi, ejderha, kraken, yengeç, korsan ve NPC'ler kodla çizilir.
 - **Hazır assetler ve lisanslar:** `assets/LISANSLAR.md`. İkonlar game-icons.net'ten (Lorc, Delapouite,
   Zeromancer; CC BY 3.0, atıf gerekir); diğer tüm görsel ve sesler CC0 (Kenney, OpenGameArt).
 - **Tuşlar** hem fiziksel konumla hem harfle tanımlıdır (farklı klavye düzenlerinde ve tuş kodunu gizleyen
@@ -157,6 +159,7 @@ Betik çalışmazsa bir kereliğine `powershell -ExecutionPolicy Bypass -File .\
 | `scripts/world.gd` | Zemin çizimi, seed ile engel üretimi, `MultiplayerSpawner` ile oyuncu/canavar spawn, kayıt yükleme |
 | `scripts/player.gd` | Hareket sahipte (`PosSync`); can/XP/altın/ekipman/görev sunucuda (`StatsSync`); yetenekler ve istekler |
 | `scripts/look.gd` | Karakter seçenekleri, poz seçimi ve çizimi (oyun ve menü önizlemesi aynı kodu kullanır) |
+| `scripts/monsters.gd`, `scripts/sprites.gd` | Parçalardan birleşen canavar tarifleri; engel, süs ve ev sprite seçimleri |
 | `scripts/items.gd`, `scripts/quests.gd` | Eşya üretimi, değerleri ve görev tabloları |
 | `scripts/zones.gd`, `scripts/zone_ground.gd`, `scripts/portal.gd`, `scripts/lava_pool.gd` | Bölgeler, adalar, zemin çizimi, portallar, lav gölleri |
 | `scripts/minimap.gd`, `scripts/market_ui.gd`, `scripts/projectile.gd` | Mini harita / dünya haritası, market penceresi, mermi görüntüsü |
