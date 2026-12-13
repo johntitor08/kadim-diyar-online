@@ -5,6 +5,7 @@ extends CharacterBody2D
 
 const Zones := preload("res://scripts/zones.gd")
 const Monsters := preload("res://scripts/monsters.gd")
+const Rendered := preload("res://scripts/blender_monsters.gd")
 
 const TYPES := {
 	"slime": {"name": "Balçık", "hp": 40, "damage": 6, "speed": 75.0, "xp": 12, "gold": 5,
@@ -116,8 +117,8 @@ func _ready() -> void:
 	if _data.get("phase", false):
 		collision_mask = 0  # engellerin ve diğer canavarların üstünden geçer
 	_anim = randf() * 10.0
-	if Monsters.has(enemy_type):
-		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS  # küçültülen parça sprite'ları
+	if Monsters.has(enemy_type) or Rendered.has(enemy_type):
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS  # küçültülen sprite'lar
 
 
 ## Bant genişliği: canavar yalnızca aynı bölgedeki oyunculara gönderilir (başka bölgeye geçen
@@ -347,10 +348,6 @@ func _set_hp(value: int) -> void:
 
 func _draw() -> void:
 	var r := radius
-	var col: Color = _data.color
-	if _flash > 0.0:
-		# Büyük boss'lar hep vurulur; tam beyaz parlama onları soluk gösterir
-		col = col.lerp(Color.WHITE, 0.3 if (enemy_type == "boss" or _data.get("boss", false)) else 0.75)
 	var off := _lunge_dir * sin(_lunge_time / 0.2 * PI) * 10.0
 
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.4))
@@ -359,31 +356,14 @@ func _draw() -> void:
 
 	if Monsters.has(enemy_type):
 		_draw_monster(off, r)
-	match enemy_type:
-		"wolf":
-			_draw_wolf(off, r, col)
-		"zombie":
-			_draw_zombie(off, r, col)
-		"skeleton":
-			_draw_skeleton(off, r, col)
-		"ghost":
-			_draw_ghost(off, r, col)
-		"snow_wolf":
-			_draw_wolf(off, r, col)
-		"dragon":
-			_draw_dragon(off, r, col)
-		"crab":
-			_draw_crab(off, r, col)
-		"pirate":
-			_draw_pirate(off, r, col)
-		"kraken":
-			_draw_kraken(off, r, col)
+	elif Rendered.has(enemy_type):
+		_draw_rendered(off, r)
 
 	var top := -r * 2.4 - 6.0
 	var big_boss: bool = enemy_type == "boss" or _data.get("boss", false)
 	var name_size := 15 if big_boss else 11
-	if enemy_type == "dragon" or enemy_type == "kraken":
-		top = -r * 2.9
+	if Rendered.has(enemy_type):
+		top = -r * Rendered.top(enemy_type) - 6.0
 	elif Monsters.has(enemy_type):
 		top = -r * (Monsters.RECIPES[enemy_type].height + 0.15) - 6.0
 	if hp < max_hp:
@@ -416,146 +396,27 @@ func _draw_monster(off: Vector2, r: float) -> void:
 		draw_circle(orb, 3.0, Color(1.0, 0.9, 0.5))
 
 
-func _eyes(center: Vector2, spread: float, size: float, iris: Color) -> void:
-	for s in [-1.0, 1.0]:
-		var e: Vector2 = center + Vector2(spread * s + _face_x * 2.0, 0)
-		draw_circle(e, size, Color.WHITE)
-		draw_circle(e + Vector2(_face_x * size * 0.35, 0), size * 0.55, iris)
+## Blender'da render edilen canavarlar (blender_monsters.gd); krakenin su halkaları ve
+## ejderhanın ateş nefesi burada çizilir.
+func _draw_rendered(off: Vector2, r: float) -> void:
+	if enemy_type == "kraken":
+		draw_set_transform(off + Vector2(0, -r * 0.1), 0.0, Vector2(1.0, 0.4))
+		draw_arc(Vector2.ZERO, r * 1.4 + sin(_anim * 2.0) * 6.0, 0.0, TAU, 32, Color(0.8, 0.9, 1.0, 0.4), 3.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var lunge := 1.0 - _lunge_time / 0.2 if _lunge_time > 0.0 else -1.0
+	Rendered.draw(self, enemy_type, off, r, {
+		"anim": _anim, "moving": _moving, "lunge": lunge, "face_x": _face_x,
+		"flash": _flash, "breath": _breath_time > 0.0,
+		# Büyük boss'lar hep vurulur; tam parlama onları soluk gösterirdi
+		"flash_k": 1.25 if _data.get("boss", false) else 1.8,
+	})
+	if enemy_type == "dragon":
+		_draw_breath(off + Rendered.mouth(enemy_type, r, _face_x))
 
 
-func _draw_wolf(off: Vector2, r: float, col: Color) -> void:
-	var trot := sin(_anim * 12.0) * 1.5
-	var body := off + Vector2(0, -r * 0.8 + trot)
-	# Kuyruk
-	draw_line(body + Vector2(-_face_x * r * 1.1, -2), body + Vector2(-_face_x * r * 1.8, -r * 0.7), col.darkened(0.2), 5.0)
-	# Gövde
-	draw_set_transform(body, 0.0, Vector2(1.35, 0.8))
-	draw_circle(Vector2.ZERO, r, col.darkened(0.25))
-	draw_circle(Vector2(0, -2), r * 0.85, col)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	# Kafa
-	var head := body + Vector2(_face_x * r * 1.0, -r * 0.5)
-	draw_circle(head, r * 0.65, col)
-	draw_colored_polygon(PackedVector2Array([head + Vector2(-8, -6), head + Vector2(-4, -r), head + Vector2(-1, -6)]), col.darkened(0.3))
-	draw_colored_polygon(PackedVector2Array([head + Vector2(1, -6), head + Vector2(5, -r), head + Vector2(8, -6)]), col.darkened(0.3))
-	draw_circle(head + Vector2(_face_x * r * 0.55, 3), 3.0, Color(0.1, 0.1, 0.1))
-	_eyes(head + Vector2(_face_x * 2.0, -2), 3.5, 2.4, Color(0.9, 0.2, 0.1) if angry else Color(0.9, 0.7, 0.1))
-
-
-# --- Bölge canavarları ---
-
-func _draw_zombie(off: Vector2, r: float, col: Color) -> void:
-	var sway := sin(_anim * 3.0) * 2.0
-	var body := off + Vector2(sway * 0.5, -r * 1.0)
-	var shirt := Color(0.35, 0.3, 0.4) if _flash <= 0.0 else col
-	# Bacaklar
-	draw_rect(Rect2(body + Vector2(-7, r * 0.55), Vector2(5, r * 0.5)), Color(0.25, 0.22, 0.3))
-	draw_rect(Rect2(body + Vector2(2, r * 0.55), Vector2(5, r * 0.5)), Color(0.25, 0.22, 0.3))
-	# Gövde (yırtık gömlek)
-	draw_rect(Rect2(body + Vector2(-r * 0.6, -r * 0.3), Vector2(r * 1.2, r * 0.9)), shirt)
-	draw_colored_polygon(PackedVector2Array([body + Vector2(-r * 0.6, r * 0.6), body + Vector2(-r * 0.3, r * 0.4),
-		body + Vector2(0, r * 0.6), body + Vector2(r * 0.3, r * 0.4), body + Vector2(r * 0.6, r * 0.6)]), shirt.darkened(0.2))
-	# Öne uzanan kollar
-	for k in [-1.0, 1.0]:
-		var sh: Vector2 = body + Vector2(k * r * 0.45, -r * 0.15)
-		var hand: Vector2 = sh + Vector2(_face_x * r * 1.0, k * 3.0 + sway)
-		draw_line(sh, hand, col.darkened(0.15), 5.0)
-		draw_circle(hand, 3.5, col)
-	# Kafa
-	var head := body + Vector2(_face_x * 2.0, -r * 0.75)
-	draw_circle(head, r * 0.55, col)
-	draw_circle(head + Vector2(_face_x * 3.0 - 3.0, -1), 2.6, Color(0.1, 0.05, 0.05))
-	draw_circle(head + Vector2(_face_x * 3.0 + 3.0, -2), 2.0, Color(0.9, 0.85, 0.3))
-	draw_line(head + Vector2(-4, 5), head + Vector2(5, 4), Color(0.25, 0.1, 0.1), 2.0)
-
-
-func _draw_skeleton(off: Vector2, r: float, col: Color) -> void:
-	var body := off + Vector2(0, -r * 1.05)
-	var bone := col
-	# Bacak kemikleri
-	draw_line(body + Vector2(-3, r * 0.5), body + Vector2(-5, r * 1.05), bone, 2.5)
-	draw_line(body + Vector2(3, r * 0.5), body + Vector2(5, r * 1.05), bone, 2.5)
-	# Kaburgalar
-	draw_line(body + Vector2(0, -r * 0.4), body + Vector2(0, r * 0.5), bone, 3.0)
-	for k in 3:
-		var y := -r * 0.25 + k * r * 0.22
-		draw_arc(body + Vector2(0, y), r * 0.42 - k * 1.5, PI * 0.15, PI * 0.85, 8, bone, 2.0)
-	# Yay ve kol
-	var hand := body + Vector2(_face_x * r * 0.75, -r * 0.05)
-	draw_line(body + Vector2(0, -r * 0.3), hand, bone, 2.0)
-	var bow_c := hand + Vector2(_face_x * 4.0, 0)
-	var start := -PI * 0.5 if _face_x > 0 else PI * 0.5
-	draw_arc(bow_c, r * 0.8, start, start + PI, 12, Color(0.5, 0.33, 0.18), 2.5)
-	draw_line(bow_c + Vector2(0, -r * 0.8), bow_c + Vector2(0, r * 0.8), Color(0.9, 0.9, 0.9, 0.7), 1.0)
-	# Kafatası
-	var head := body + Vector2(0, -r * 0.85)
-	draw_circle(head, r * 0.55, bone)
-	draw_rect(Rect2(head + Vector2(-r * 0.3, r * 0.25), Vector2(r * 0.6, r * 0.35)), bone)
-	draw_circle(head + Vector2(_face_x * 2.0 - 3.5, -1), 2.8, Color(0.1, 0.08, 0.08))
-	draw_circle(head + Vector2(_face_x * 2.0 + 3.5, -1), 2.8, Color(0.1, 0.08, 0.08))
-	if angry:
-		draw_circle(head + Vector2(_face_x * 2.0 - 3.5, -1), 1.2, Color(1, 0.3, 0.2))
-		draw_circle(head + Vector2(_face_x * 2.0 + 3.5, -1), 1.2, Color(1, 0.3, 0.2))
-
-
-func _draw_ghost(off: Vector2, r: float, col: Color) -> void:
-	var float_y := sin(_anim * 2.5) * 4.0
-	var c := off + Vector2(0, -r * 1.4 + float_y)
-	var sheet := Color(col.r, col.g, col.b, 0.72)
-	var pts := PackedVector2Array()
-	for i in 13:
-		var a := PI + PI * i / 12.0
-		pts.append(c + Vector2(cos(a), sin(a)) * r)
-	for i in 7:
-		var x := r - i * (r * 2.0 / 6.0)
-		var y := r * 1.1 + (5.0 if i % 2 == 0 else -1.0) + sin(_anim * 6.0 + i) * 2.0
-		pts.append(c + Vector2(x, y))
-	draw_colored_polygon(pts, sheet)
-	draw_circle(c + Vector2(_face_x * 3.0 - 4.5, -2), 3.2, Color(0.05, 0.05, 0.12, 0.85))
-	draw_circle(c + Vector2(_face_x * 3.0 + 4.5, -2), 3.2, Color(0.05, 0.05, 0.12, 0.85))
-	draw_circle(c + Vector2(_face_x * 3.0, 6), 3.0, Color(0.05, 0.05, 0.12, 0.6))
-
-
-func _draw_dragon(off: Vector2, r: float, col: Color) -> void:
-	var fly := sin(_anim * 2.0) * 6.0
-	var c := off + Vector2(0, -r * 1.5 + fly)
-	var flap := sin(_anim * 4.0) * r * 0.45
-	var dark := col.darkened(0.4)
-	var f := _face_x
-	# Kanatlar
-	for k in [-1.0, 1.0]:
-		var root: Vector2 = c + Vector2(k * r * 0.2, -r * 0.3)
-		draw_colored_polygon(PackedVector2Array([root, c + Vector2(k * r * 1.7, -r * 1.2 - flap),
-			c + Vector2(k * r * 2.3, -r * 0.2 - flap * 0.5), c + Vector2(k * r * 1.6, r * 0.1),
-			c + Vector2(k * r * 1.0, -r * 0.05)]), dark)
-		draw_line(root, c + Vector2(k * r * 1.7, -r * 1.2 - flap), col.darkened(0.2), 3.0)
-	# Kuyruk
-	var tail := PackedVector2Array()
-	for i in 8:
-		var t := i / 7.0
-		tail.append(c + Vector2(-f * (r * 0.6 + t * r * 1.6), r * 0.3 + sin(_anim * 3.0 + t * 3.0) * 8.0 * t))
-	draw_polyline(tail, col, 9.0)
-	draw_colored_polygon(PackedVector2Array([tail[7] + Vector2(0, -8), tail[7] + Vector2(-f * 14.0, 0), tail[7] + Vector2(0, 8)]), dark)
-	# Gövde ve karın
-	draw_set_transform(c, 0.0, Vector2(1.25, 0.85))
-	draw_circle(Vector2.ZERO, r * 0.8, col)
-	draw_circle(Vector2(f * r * 0.1, r * 0.25), r * 0.5, Color(0.95, 0.75, 0.4))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	# Boyun ve kafa
-	var head := c + Vector2(f * r * 1.15, -r * 0.75)
-	draw_line(c + Vector2(f * r * 0.5, -r * 0.3), head, col, 14.0)
-	draw_circle(head, r * 0.42, col)
-	draw_colored_polygon(PackedVector2Array([head + Vector2(f * r * 0.2, -6), head + Vector2(f * r * 0.85, 2),
-		head + Vector2(f * r * 0.2, 10)]), col.lightened(0.05))
-	for k in [-1.0, 1.0]:
-		var hb := head + Vector2(-f * 3.0 + k * 7.0, -r * 0.28)
-		draw_colored_polygon(PackedVector2Array([hb + Vector2(-4, 2), hb + Vector2(-f * r * 0.35, -r * 0.6),
-			hb + Vector2(4, 2)]), Color(0.9, 0.85, 0.7))
-	draw_circle(head + Vector2(f * 6.0, -6), 4.0, Color(1.0, 0.85, 0.2))
-	draw_circle(head + Vector2(f * 7.0, -6), 1.8, Color(0.1, 0.0, 0.0))
-	# Ateş nefesi (ilk 0,45 sn ağızda kor, sonra koni)
+## Ejderha nefesi: ilk 0,45 sn ağızda kor, sonra koni.
+func _draw_breath(mouth: Vector2) -> void:
 	if _breath_time > 0.0:
-		var mouth := head + Vector2(f * r * 0.8, 2)
 		var age := 1.0 - _breath_time
 		if age < 0.45:
 			draw_circle(mouth, 6.0 + age * 20.0, Color(1.0, 0.6, 0.1, 0.7))
@@ -572,71 +433,3 @@ func _draw_dragon(off: Vector2, r: float, col: Color) -> void:
 			for i in 7:
 				inner.append(mouth + Vector2.from_angle(a - BREATH_HALF_ANGLE * 0.55 + BREATH_HALF_ANGLE * 1.1 * i / 6.0) * len * 0.8)
 			draw_colored_polygon(inner, Color(1.0, 0.85, 0.3, 0.6 * fade))
-
-
-func _draw_crab(off: Vector2, r: float, col: Color) -> void:
-	var c := off + Vector2(0, -r * 0.6)
-	var walk := sin(_anim * 10.0) * 3.0
-	for k in [-1.0, 1.0]:
-		for i in 3:
-			var base: Vector2 = c + Vector2(k * r * 0.6, -2 + i * 5)
-			draw_line(base, base + Vector2(k * r * 0.6, 6 + (walk if i % 2 == 0 else -walk) * 0.5), col.darkened(0.3), 2.5)
-		var arm: Vector2 = c + Vector2(k * r * 0.7, -r * 0.4)
-		var claw: Vector2 = arm + Vector2(k * r * 0.5, -r * 0.5) + (_lunge_dir * 8.0 if _lunge_time > 0.0 else Vector2.ZERO)
-		draw_line(arm, claw, col, 4.0)
-		draw_circle(claw, 6.0, col.lightened(0.1))
-		draw_colored_polygon(PackedVector2Array([claw + Vector2(-2, -4), claw + Vector2(k * 9.0, -9), claw + Vector2(2, -1)]), col.darkened(0.2))
-	draw_set_transform(c, 0.0, Vector2(1.3, 0.8))
-	draw_circle(Vector2.ZERO, r * 0.8, col)
-	draw_circle(Vector2(0, -2), r * 0.6, col.lightened(0.12))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	for k in [-1.0, 1.0]:
-		draw_line(c + Vector2(k * 4.0, -r * 0.4), c + Vector2(k * 5.0, -r * 0.85), col.darkened(0.3), 2.0)
-		draw_circle(c + Vector2(k * 5.0, -r * 0.9), 2.6, Color.WHITE)
-		draw_circle(c + Vector2(k * 5.0 + _face_x, -r * 0.9), 1.3, Color.BLACK)
-
-
-func _draw_pirate(off: Vector2, r: float, col: Color) -> void:
-	var body := off + Vector2(0, -r * 1.05)
-	draw_rect(Rect2(body + Vector2(-6, r * 0.5), Vector2(5, r * 0.55)), Color(0.2, 0.15, 0.1))
-	draw_rect(Rect2(body + Vector2(1, r * 0.5), Vector2(5, r * 0.55)), Color(0.2, 0.15, 0.1))
-	draw_circle(body, r * 0.75, col)
-	draw_line(body + Vector2(-r * 0.6, -r * 0.2), body + Vector2(r * 0.6, r * 0.3), Color(0.85, 0.75, 0.3), 3.0)
-	var hand := body + Vector2(_face_x * r * 0.8, 0)
-	draw_line(hand, hand + Vector2(_face_x * 14.0, -2), Color(0.25, 0.25, 0.28), 4.0)  # tabanca
-	draw_circle(hand, 3.5, Color(0.9, 0.72, 0.55))
-	var head := body + Vector2(0, -r * 0.95)
-	draw_circle(head, r * 0.5, Color(0.9, 0.72, 0.55))
-	draw_rect(Rect2(head + Vector2(-r * 0.6, -r * 0.55), Vector2(r * 1.2, r * 0.3)), Color(0.12, 0.1, 0.1))
-	draw_colored_polygon(PackedVector2Array([head + Vector2(-r * 0.75, -r * 0.4), head + Vector2(0, -r * 1.1),
-		head + Vector2(r * 0.75, -r * 0.4)]), Color(0.12, 0.1, 0.1))
-	draw_circle(head + Vector2(0, -r * 0.7), 2.5, Color.WHITE)
-	draw_circle(head + Vector2(_face_x * 3.0 - 3.0, 0), 2.0, Color(0.1, 0.1, 0.1))
-	draw_rect(Rect2(head + Vector2(_face_x * 3.0 + 1.0, -3), Vector2(5, 5)), Color(0.1, 0.1, 0.1))  # göz bandı
-	draw_line(head + Vector2(-4, 5), head + Vector2(4, 6), Color(0.3, 0.15, 0.1), 2.0)
-
-
-func _draw_kraken(off: Vector2, r: float, col: Color) -> void:
-	var c := off + Vector2(0, -r * 0.6)
-	# Su halkaları
-	draw_set_transform(c + Vector2(0, r * 0.5), 0.0, Vector2(1.0, 0.4))
-	draw_arc(Vector2.ZERO, r * 1.4 + sin(_anim * 2.0) * 6.0, 0.0, TAU, 32, Color(0.8, 0.9, 1.0, 0.4), 3.0)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	# Dokunaçlar
-	for k in 6:
-		var a := PI * 0.1 + PI * 0.8 * k / 5.0
-		var pts := PackedVector2Array()
-		for i in 7:
-			var t := i / 6.0
-			var w := sin(_anim * 3.0 + k + t * 4.0) * 10.0 * t
-			pts.append(c + Vector2(cos(a + PI) * r * (0.6 + t * 1.3) + w, -sin(a) * r * (0.2 + t * 0.9) + r * 0.3))
-		draw_polyline(pts, col.darkened(0.1), 8.0 - k % 2 * 2.0)
-	# Kafa
-	draw_set_transform(c + Vector2(0, -r * 0.3), 0.0, Vector2(1.0, 1.25))
-	draw_circle(Vector2.ZERO, r * 0.75, col)
-	draw_circle(Vector2(-r * 0.2, -r * 0.3), r * 0.2, col.lightened(0.15))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	var eye_col := Color(1.0, 0.85, 0.2) if not angry else Color(1.0, 0.3, 0.2)
-	for k in [-1.0, 1.0]:
-		draw_circle(c + Vector2(k * r * 0.3, -r * 0.15), 6.0, eye_col)
-		draw_rect(Rect2(c + Vector2(k * r * 0.3 - 1.0, -r * 0.15 - 4.0), Vector2(2, 8)), Color.BLACK)

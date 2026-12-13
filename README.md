@@ -79,7 +79,8 @@ Her seviyede +20 maks. can ve +4 hasar kazanılır. 5 saniye hasar almazsan can�
 - **Sprite'lar:** oyuncular, ağaç, kaya, karlı çam, ölü ağaç, kamp evleri ve çayır süsleri hazır Kenney
   sprite'ı (`scripts/look.gd`, `scripts/sprites.gd`). Balçık, Lav Balçığı, Ork, Yeti, Buz Golemi, Ateş İblisi ve
   Kadim Dev Monster Builder parçalarından birleştirilir, yürürken kol ve bacakları oynar (`scripts/monsters.gd`).
-  Kurt, iskelet, hayalet, zombi, ejderha, kraken, yengeç, korsan ve NPC'ler kodla çizilir.
+  Kurt, Kar Kurdu, Zombi, İskelet Okçu, Hayalet, Dev Yengeç, Korsan, Ejderha ve Kraken Blender'da modellenip
+  sprite karesi olarak render edilir (`tools/make_monsters.py`, `scripts/blender_monsters.gd`); NPC'ler kodla çizilir.
 - **Hazır assetler ve lisanslar:** `assets/LISANSLAR.md`. İkonlar game-icons.net'ten (Lorc, Delapouite,
   Zeromancer; CC BY 3.0, atıf gerekir); diğer tüm görsel ve sesler CC0 (Kenney, OpenGameArt).
 - **Tuşlar** hem fiziksel konumla hem harfle tanımlıdır (farklı klavye düzenlerinde ve tuş kodunu gizleyen
@@ -160,6 +161,7 @@ Betik çalışmazsa bir kereliğine `powershell -ExecutionPolicy Bypass -File .\
 | `scripts/player.gd` | Hareket sahipte (`PosSync`); can/XP/altın/ekipman/görev sunucuda (`StatsSync`); yetenekler ve istekler |
 | `scripts/look.gd` | Karakter seçenekleri, poz seçimi ve çizimi (oyun ve menü önizlemesi aynı kodu kullanır) |
 | `scripts/monsters.gd`, `scripts/sprites.gd` | Parçalardan birleşen canavar tarifleri; engel, süs ve ev sprite seçimleri |
+| `scripts/blender_monsters.gd`, `tools/make_monsters.py` | Blender'da render edilen canavarların kare seçimi ve çizimi; modelleri kuran ve render eden Blender betiği |
 | `scripts/items.gd`, `scripts/quests.gd` | Eşya üretimi, değerleri ve görev tabloları |
 | `scripts/zones.gd`, `scripts/zone_ground.gd`, `scripts/portal.gd`, `scripts/lava_pool.gd` | Bölgeler, adalar, zemin çizimi, portallar, lav gölleri |
 | `scripts/minimap.gd`, `scripts/market_ui.gd`, `scripts/projectile.gd` | Mini harita / dünya haritası, market penceresi, mermi görüntüsü |
@@ -170,4 +172,4 @@ Betik çalışmazsa bir kereliğine `powershell -ExecutionPolicy Bypass -File .\
 | `scripts/menu.gd`, `scripts/character_creator.gd` | Ana menü ve karakter seçimi |
 | `scripts/fx.gd` (autoload `FX`), `scripts/sfx.gd` (autoload `SFX`) | Görsel efektler ve sentezlenen sesler |
 
-Tüm grafikler, emojiler dahil, `_draw()` ile kodla çizilir; oyunda harici görsel ya da yazı tipi dosyası yoktur.
+NPC'ler, efektler ve emojiler `_draw()` ile kodla çizilir; sprite'lar, sesler ve kaynakları `assets/LISANSLAR.md`'de.

@@ -39,6 +39,9 @@ Seçimler `scripts/sprites.gd`, `scripts/look.gd` ve `scripts/monsters.gd` için
 - `ortam/medieval_rts/PNG/Default_size/Structure`: kampın çevresindeki evler.
 - `karakterler/toon_characters/{Female,Male}_{adventurer,person}/PNG/Poses`: oyuncu karakterleri (`scripts/look.gd`).
 - `karakterler/monster_builder/PNG/Default`: parçalardan birleşen 7 canavar (`scripts/monsters.gd`).
+- `karakterler/blender_canavarlar`: projenin kendi üretimi, hazır paket değil. Kurt, Kar Kurdu, Zombi, İskelet Okçu,
+  Hayalet, Dev Yengeç, Korsan, Ejderha ve Kraken; `tools/make_monsters.py` Blender'da modelleyip render eder
+  (`blender -b --factory-startup -P tools/make_monsters.py -- [tür ...]`).
 
 Dışa aktarım (`export_presets.cfg`) yalnızca bu klasörleri alır; paketlerin geri kalanı oyuna girmez.
 
