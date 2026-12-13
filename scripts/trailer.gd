@@ -154,7 +154,7 @@ func _run() -> void:
 		Network.local_look = Look.random_look()
 		menu.get_node("Center/Panel/VBox").get_child(menu.name_edit.get_index() + 1)._refresh()
 		await _wait(0.32)
-	Network.local_look = {"skin": 1, "hair": 2, "hair_color": 4, "outfit": 1}
+	Network.local_look = {"character": 1}
 	_fade(_caption, 0.0, 0.3)
 	await _wait(0.4)
 
@@ -169,7 +169,7 @@ func _run() -> void:
 	for k in FRIENDS.size():
 		var id := 9001 + k
 		var p = world.player_spawner.spawn({"id": id, "name": FRIENDS[k], "pos": me.position + Vector2(60 * (k + 1), 40),
-			"look": {"skin": [0, 2, 3][k], "hair": [1, 3, 0][k], "hair_color": [3, 0, 6][k], "outfit": [3, 2, 4][k]},
+			"look": {"character": [0, 3, 2][k]},
 			"level": 13, "weapon": Items.make("weapon", [1, 2, 1][k], 13), "armor": Items.make("armor", [2, 1, 1][k], 13)})
 		p.set_multiplayer_authority(1)
 		team.append(p)

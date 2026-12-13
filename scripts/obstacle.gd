@@ -1,7 +1,9 @@
 extends StaticBody2D
-## Haritadaki engeller: ağaç, kaya, kamp ateşi, tüccar tezgâhı, Kâhin. Seed ile üretildiği için senkron gerekmez.
+## Haritadaki engeller: ağaç, kaya, ev, kamp ateşi, tüccar tezgâhı, Kâhin. Seed ile üretildiği için senkron gerekmez.
+## Ağaç, kaya ve evler hazır sprite (sprites.gd); diğerleri kodla çizilir.
 
 const DayNight := preload("res://scripts/daynight.gd")
+const Sprites := preload("res://scripts/sprites.gd")
 
 var kind := "tree"
 var size := 24.0
@@ -39,6 +41,8 @@ func _ready() -> void:
 			shape.radius = size * 0.8
 		"vent":
 			shape.radius = size * 0.75
+		"house":
+			shape.radius = size * 0.9
 	if kind == "campfire":
 		DayNight.add_light(self, 340.0, Color(1.0, 0.62, 0.3), 1.3)
 	elif kind == "vent":
@@ -46,6 +50,10 @@ func _ready() -> void:
 	var cs := CollisionShape2D.new()
 	cs.shape = shape
 	cs.position = Vector2(0, -size * 0.25 if kind in ["rock", "snowrock", "basalt"] else -4.0)
+	if kind == "house":
+		cs.position = Vector2(0, -size * 0.7)
+	# Küçültülen sprite'lar mipmap'le yumuşak görünsün
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(cs)
 	set_process(kind in ["campfire", "oracle", "vent"])
 
@@ -59,11 +67,14 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	var sprite := Sprites.obstacle_set(kind, variant)
+	if sprite != "":
+		_shadow(size * (1.0 if sprite in ["rock", "snowrock", "basalt"] else 0.8))
+		Sprites.draw_obstacle(self, sprite, size, variant)
+		return
 	match kind:
-		"tree":
-			_draw_tree()
-		"rock":
-			_draw_rock()
+		"house":
+			_draw_house()
 		"campfire":
 			_draw_campfire()
 		"merchant":
@@ -72,16 +83,8 @@ func _draw() -> void:
 			_draw_oracle()
 		"tomb":
 			_draw_tomb()
-		"deadtree":
-			_draw_deadtree()
-		"snowpine":
-			_draw_snowpine()
 		"ice":
 			_draw_ice()
-		"snowrock":
-			_draw_rock_colored(Color(0.62, 0.66, 0.72), Color(0.95, 0.97, 1.0))
-		"basalt":
-			_draw_rock_colored(Color(0.2, 0.17, 0.17), Color(0.35, 0.2, 0.15))
 		"obsidian":
 			_draw_obsidian()
 		"vent":
@@ -90,48 +93,19 @@ func _draw() -> void:
 			_draw_palm()
 
 
+func _draw_house() -> void:
+	var t := Sprites.house(variant)
+	var w := t.get_size() * Sprites.HOUSE_SCALE
+	draw_set_transform(Vector2(0, -size * 0.15), 0.0, Vector2(1.0, 0.35))
+	draw_circle(Vector2.ZERO, w.x * 0.5, Color(0, 0, 0, 0.25))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_texture_rect(t, Rect2(Vector2(-w.x * 0.5, -w.y), w), false)
+
+
 func _shadow(r: float) -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.4))
 	draw_circle(Vector2.ZERO, r, Color(0, 0, 0, 0.28))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-func _draw_tree() -> void:
-	var s := size
-	_shadow(s * 1.0)
-	draw_rect(Rect2(-5, -s * 0.9, 10, s * 0.9), Color(0.4, 0.26, 0.14))
-	if variant % 3 == 0:
-		# Çam
-		var dark := Color(0.12, 0.38, 0.22)
-		var light := Color(0.18, 0.5, 0.28)
-		for i in 3:
-			var y := -s * (0.8 + i * 0.55)
-			var w := s * (1.1 - i * 0.25)
-			draw_colored_polygon(PackedVector2Array([Vector2(-w, y), Vector2(0, y - s * 0.95), Vector2(w, y)]), dark)
-			draw_colored_polygon(PackedVector2Array([Vector2(-w * 0.75, y - 3), Vector2(0, y - s * 0.9), Vector2(w * 0.2, y - 3)]), light)
-	else:
-		# Yuvarlak yapraklı
-		var base := Color(0.2, 0.52, 0.22) if variant % 3 == 1 else Color(0.32, 0.55, 0.18)
-		var c := Vector2(0, -s * 1.5)
-		draw_circle(c + Vector2(0, 4), s, base.darkened(0.35))
-		draw_circle(c + Vector2(-s * 0.45, 2), s * 0.7, base.darkened(0.1))
-		draw_circle(c + Vector2(s * 0.45, 2), s * 0.7, base.darkened(0.1))
-		draw_circle(c, s * 0.8, base)
-		draw_circle(c + Vector2(-s * 0.25, -s * 0.3), s * 0.35, base.lightened(0.18))
-
-
-func _draw_rock() -> void:
-	var s := size
-	_shadow(s * 1.0)
-	var pts := PackedVector2Array()
-	for i in 8:
-		var a := TAU * i / 8.0
-		var rr := s * (0.85 + 0.15 * sin(a * 3.0 + variant))
-		pts.append(Vector2(cos(a) * rr, sin(a) * rr * 0.75 - s * 0.45))
-	draw_colored_polygon(pts, Color(0.45, 0.45, 0.48))
-	draw_circle(Vector2(-s * 0.25, -s * 0.7), s * 0.35, Color(0.58, 0.58, 0.62))
-	pts.append(pts[0])
-	draw_polyline(pts, Color(0.2, 0.2, 0.22), 2.0)
 
 
 func _draw_campfire() -> void:
@@ -244,31 +218,6 @@ func _draw_tomb() -> void:
 	draw_rect(Rect2(-s * 0.75, -s * 0.12, s * 1.5, s * 0.24), Color(0.3, 0.26, 0.22))
 
 
-func _draw_deadtree() -> void:
-	var s := size
-	_shadow(s * 0.8)
-	var wood := Color(0.27, 0.22, 0.2)
-	draw_line(Vector2(0, 0), Vector2(0, -s * 2.0), wood, 7.0)
-	var k := 1.0 if variant % 2 == 0 else -1.0
-	draw_line(Vector2(0, -s * 1.2), Vector2(s * 0.8 * k, -s * 1.9), wood, 4.0)
-	draw_line(Vector2(0, -s * 1.6), Vector2(-s * 0.7 * k, -s * 2.3), wood, 3.5)
-	draw_line(Vector2(s * 0.8 * k, -s * 1.9), Vector2(s * 1.1 * k, -s * 1.8), wood, 2.5)
-	draw_line(Vector2(0, -s * 2.0), Vector2(s * 0.2 * k, -s * 2.5), wood, 3.0)
-
-
-func _draw_snowpine() -> void:
-	var s := size
-	_shadow(s * 1.0)
-	draw_rect(Rect2(-5, -s * 0.9, 10, s * 0.9), Color(0.38, 0.26, 0.16))
-	var dark := Color(0.13, 0.32, 0.26)
-	for i in 3:
-		var y := -s * (0.8 + i * 0.55)
-		var w := s * (1.1 - i * 0.25)
-		draw_colored_polygon(PackedVector2Array([Vector2(-w, y), Vector2(0, y - s * 0.95), Vector2(w, y)]), dark)
-		draw_colored_polygon(PackedVector2Array([Vector2(-w * 0.55, y - s * 0.35), Vector2(0, y - s * 0.95),
-			Vector2(w * 0.55, y - s * 0.35)]), Color(0.95, 0.97, 1.0))
-
-
 func _draw_ice() -> void:
 	var s := size
 	_shadow(s * 0.8)
@@ -278,20 +227,6 @@ func _draw_ice() -> void:
 	draw_colored_polygon(PackedVector2Array([Vector2(s * 0.3, 0), Vector2(s * 0.55, -s * 1.1),
 		Vector2(s * 0.85, -s * 0.2)]), ice.darkened(0.1))
 	draw_line(Vector2(-s * 0.15, -s * 0.3), Vector2(-s * 0.05, -s * 1.9), Color(1, 1, 1, 0.75), 2.0)
-
-
-func _draw_rock_colored(col: Color, top_col: Color) -> void:
-	var s := size
-	_shadow(s * 1.0)
-	var pts := PackedVector2Array()
-	for i in 8:
-		var a := TAU * i / 8.0
-		var rr := s * (0.85 + 0.15 * sin(a * 3.0 + variant))
-		pts.append(Vector2(cos(a) * rr, sin(a) * rr * 0.75 - s * 0.45))
-	draw_colored_polygon(pts, col)
-	draw_circle(Vector2(-s * 0.2, -s * 0.85), s * 0.4, top_col)
-	pts.append(pts[0])
-	draw_polyline(pts, col.darkened(0.5), 2.0)
 
 
 func _draw_obsidian() -> void:

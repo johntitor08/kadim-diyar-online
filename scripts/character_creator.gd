@@ -1,5 +1,5 @@
 extends HBoxContainer
-## Menüdeki karakter oluşturma: canlı önizleme + ten, saç, saç rengi ve kıyafet seçimi.
+## Menüdeki karakter seçimi: canlı önizleme + karakter seçimi (Look.FIELDS).
 ## Seçim Network.local_look içinde tutulur ve kimlik dosyasına yazılır.
 
 const Look := preload("res://scripts/look.gd")
@@ -14,6 +14,7 @@ class Preview extends Control:
 	func _init() -> void:
 		custom_minimum_size = Vector2(118, 150)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 	func _process(delta: float) -> void:
 		_t += delta
@@ -31,7 +32,7 @@ class Preview extends Control:
 		LookLib.draw(self, Network.local_look, {
 			"facing": facing, "walk": _t * 8.0, "moving": true,
 			"show_sword": false, "weapon": -1, "armor": -1,
-			"origin": Vector2(size.x * 0.5, size.y - 14.0), "scale": 2.2,
+			"origin": Vector2(size.x * 0.5, size.y - 14.0), "scale": 2.1,
 		})
 
 

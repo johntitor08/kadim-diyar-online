@@ -30,6 +30,17 @@ atıf zorunlu değil. İndirme tarihi: 2026-12-13, kaynak: OpenGameArt.org.
 Ham zip'ler `assets/_indirilen/` içinde durur (`.gdignore` ile Godot'a, `.gitignore` ile git'e kapalı).
 Vektör (SVG/SWF), Retina/@2x kopyaları ve Unity örnekleri ayıklanmadı.
 
+## Oyunda kullanılan sprite'lar
+
+Seçimler `scripts/sprites.gd` ve `scripts/look.gd` içindedir. Kullanılan görsellerin içe aktarımında mipmap açıktır (küçültülerek çizilirler).
+
+- `ortam/foliage/PNG/Default_size`: ağaç, kaya, ölü ağaç, karlı çam, karlı kaya, bazalt (koyulaştırılmış kaya);
+  çayırdaki çalı, çiçek ve ot süsleri.
+- `ortam/medieval_rts/PNG/Default_size/Structure`: kampın çevresindeki evler.
+- `karakterler/toon_characters/{Female,Male}_{adventurer,person}/PNG/Poses`: oyuncu karakterleri (`scripts/look.gd`).
+
+Dışa aktarım (`export_presets.cfg`) yalnızca bu klasörleri alır; paketlerin geri kalanı oyuna girmez.
+
 ## Arayüz teması
 
 `arayuz/tema.res`, Kenney "Fantasy UI Borders" maskelerinin oyunun renklerine boyanmış hâlidir (CC0).

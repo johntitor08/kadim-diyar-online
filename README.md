@@ -30,7 +30,9 @@ Her seviyede +20 maks. can ve +4 hasar kazanılır. 5 saniye hasar almazsan can�
 - **Harita:** sağ üstte bulunduğun bölgenin mini haritası (engeller, portallar, canavarlar, oyuncular),
   **N** ile tüm bölgeleri gösteren dünya haritası.
 - **Market (B):** tüccar iksirin yanında seviyene göre silah ve zırh satar; vitrin 10 dakikada bir yenilenir.
-- **Karakter:** menüde ten, saç stili, saç rengi ve kıyafet seçilir; önizleme canlı güncellenir.
+- **Karakter:** menüde 4 karakterden biri seçilir (Kenney Toon Characters); önizleme canlı yürür. Kılıç
+  kuşanılan silahın nadirlik rengiyle elde çizilir; nadir ve efsanevi zırh karakterin arkasında hafif parıltı
+  olarak görünür. Eski ten/saç/kıyafet kayıtları sabit bir karaktere eşlenir.
   Kuşanılan zırh ve kılıç karakterin üzerinde görünür (nadirliğe göre renk ve parıltı).
 - **Ekipman:** canavarlar kılıç ve zırh düşürür (Sıradan / Nadir / Efsanevi). Kılıç hasarı, zırh azami canı
   artırır. Çanta 12 eşya alır; dolarken düşen eşya kendiliğinden satılır. Eşyalar kamptaki tüccara satılır.
@@ -74,6 +76,8 @@ Her seviyede +20 maks. can ve +4 hasar kazanılır. 5 saniye hasar almazsan can�
 - **Arayüz:** proje teması `assets/arayuz/tema.res` (`tools/make_ui_theme.gd` üretir) paneller, düğmeler,
   giriş kutuları, ipuçları ve beceri yuvalarını çizer; onay kutusu, kaydırma çubuğu ve ayraçlar
   `scripts/ui_theme.gd` ile varsayılan temaya eklenir (proje teması önce gelir). İkonlar `assets/arayuz/ikonlar/`.
+- **Sprite'lar:** oyuncular, ağaç, kaya, karlı çam, ölü ağaç, kamp evleri ve çayır süsleri hazır Kenney
+  sprite'ı (`scripts/look.gd`, `scripts/sprites.gd`); canavarlar ve NPC'ler kodla çizilir.
 - **Hazır assetler ve lisanslar:** `assets/LISANSLAR.md`. İkonlar game-icons.net'ten (Lorc, Delapouite,
   Zeromancer; CC BY 3.0, atıf gerekir); diğer tüm görsel ve sesler CC0 (Kenney, OpenGameArt).
 - **Tuşlar** hem fiziksel konumla hem harfle tanımlıdır (farklı klavye düzenlerinde ve tuş kodunu gizleyen
@@ -152,7 +156,7 @@ Betik çalışmazsa bir kereliğine `powershell -ExecutionPolicy Bypass -File .\
 | `scripts/ui_theme.gd` | Ortak arayüz teması (düğme, giriş kutusu, kaydırma çubuğu); açılışta varsayılan temaya uygulanır |
 | `scripts/world.gd` | Zemin çizimi, seed ile engel üretimi, `MultiplayerSpawner` ile oyuncu/canavar spawn, kayıt yükleme |
 | `scripts/player.gd` | Hareket sahipte (`PosSync`); can/XP/altın/ekipman/görev sunucuda (`StatsSync`); yetenekler ve istekler |
-| `scripts/look.gd` | Karakter görünümü tabloları ve çizimi (oyun ve menü önizlemesi aynı kodu kullanır) |
+| `scripts/look.gd` | Karakter seçenekleri, poz seçimi ve çizimi (oyun ve menü önizlemesi aynı kodu kullanır) |
 | `scripts/items.gd`, `scripts/quests.gd` | Eşya üretimi, değerleri ve görev tabloları |
 | `scripts/zones.gd`, `scripts/zone_ground.gd`, `scripts/portal.gd`, `scripts/lava_pool.gd` | Bölgeler, adalar, zemin çizimi, portallar, lav gölleri |
 | `scripts/minimap.gd`, `scripts/market_ui.gd`, `scripts/projectile.gd` | Mini harita / dünya haritası, market penceresi, mermi görüntüsü |
@@ -160,7 +164,7 @@ Betik çalışmazsa bir kereliğine `powershell -ExecutionPolicy Bypass -File .\
 | `scripts/daynight.gd` | Gün/gece rengi (`CanvasModulate`) ve gece yanan ışıklar |
 | `scripts/enemy.gd` | Sunucu otoriteli yapay zeka; istemciler sadece interpolasyon yapıp çizer |
 | `scripts/hud.gd`, `scripts/inventory_ui.gd`, `scripts/skillbar.gd` | Oyun içi arayüz, çanta, yetenek çubuğu |
-| `scripts/menu.gd`, `scripts/character_creator.gd` | Ana menü ve karakter oluşturma |
+| `scripts/menu.gd`, `scripts/character_creator.gd` | Ana menü ve karakter seçimi |
 | `scripts/fx.gd` (autoload `FX`), `scripts/sfx.gd` (autoload `SFX`) | Görsel efektler ve sentezlenen sesler |
 
 Tüm grafikler, emojiler dahil, `_draw()` ile kodla çizilir; oyunda harici görsel ya da yazı tipi dosyası yoktur.

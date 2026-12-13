@@ -172,6 +172,7 @@ var _bot_wait := 0.0
 func _ready() -> void:
 	add_to_group("players")
 	_born_ms = Time.get_ticks_msec()
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS  # küçültülen karakter sprite'ı
 	$NameLabel.text = player_name
 	if not Network.is_dedicated:
 		DayNight.add_light(self, 150.0, Color(1.0, 0.85, 0.6), 0.55, Vector2(0, -16))
@@ -1341,7 +1342,7 @@ func _draw() -> void:
 
 	# Atılma izi
 	if _dash_fx > 0.0:
-		var outfit: Color = Look.OUTFITS[Look.sanitize(look).outfit]
+		var outfit: Color = Look.trail_color(look)
 		for k in 3:
 			var off := -_dash_dir * (14.0 + k * 16.0) * (_dash_fx / 0.3)
 			draw_circle(torso + off, 10.0 - k * 2.0, Color(outfit.r, outfit.g, outfit.b, 0.3 - k * 0.08))
@@ -1366,12 +1367,15 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	var sword_angle := facing.angle() + 1.0
+	var swing := -1.0
 	if _spin_time > 0.0:
 		var p := 1.0 - _spin_time / SPIN_TIME
+		swing = fposmod(p * 3.0, 1.0)
 		sword_angle = facing.angle() + p * TAU * 1.5
 		draw_arc(torso, SPIN_RANGE * 0.75, sword_angle - 2.4, sword_angle, 24, Color(1, 1, 1, 0.5 * (1.0 - p) + 0.15), 7.0)
 	elif _swing_time > 0.0:
 		var p := 1.0 - _swing_time / SWING_DURATION
+		swing = p
 		sword_angle = _swing_dir.angle() - ATTACK_ARC * 0.5 + ATTACK_ARC * p
 		var start := _swing_dir.angle() - ATTACK_ARC * 0.5
 		draw_arc(torso, ATTACK_RANGE * 0.8, start, sword_angle, 20, Color(1, 1, 1, 0.55 * (1.0 - p) + 0.15), 6.0)
@@ -1384,7 +1388,7 @@ func _draw() -> void:
 	Look.draw(self, look, {
 		"facing": facing, "walk": _walk_anim, "moving": _moving,
 		"flash": 0.7 if _flash > 0.0 else 0.0, "dead": dead,
-		"armor": armor_rarity, "weapon": weapon_rarity, "sword_angle": sword_angle,
+		"armor": armor_rarity, "weapon": weapon_rarity, "sword_angle": sword_angle, "swing": swing,
 	})
 
 	# Can barı

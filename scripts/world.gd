@@ -28,6 +28,14 @@ const Portal := preload("res://scripts/portal.gd")
 const LavaPool := preload("res://scripts/lava_pool.gd")
 const GroundChunk := preload("res://scripts/ground_chunk.gd")
 const DayNight := preload("res://scripts/daynight.gd")
+const Sprites := preload("res://scripts/sprites.gd")
+## Kampın çevresindeki evler: [konum, yapı numarası]. Yollara, tüccara ve Kâhin'e değmez.
+const CAMP_HOUSES := [
+	[Vector2(1290, 1430), 17], [Vector2(1910, 1430), 20],
+	[Vector2(1270, 1740), 21], [Vector2(1930, 1740), 18],
+	[Vector2(1420, 1880), 19], [Vector2(1780, 1880), 9],
+]
+const DECOR_COUNT := 420
 const BOARD_SIZE := 10
 ## Bölge boss'ları: [tür, doğduğu yer, duyuru]
 const ZONE_BOSSES := {
@@ -108,6 +116,8 @@ func _build_map() -> void:
 	_add_obstacle(SPAWN_POINT, "campfire", 26.0, 0)
 	_add_obstacle(Player.MERCHANT_POS, "merchant", 26.0, 0)
 	_add_obstacle(Player.ORACLE_POS, "oracle", 24.0, 0)
+	for h in CAMP_HOUSES:
+		_add_obstacle(h[0], "house", 44.0, h[1])
 	GroundChunk.fill(self, self, Rect2(Vector2.ZERO, MAP_SIZE))
 	_build_zones.call_deferred()  # zemin düğümleri çayırın üstüne değil altına eklensin diye sonra
 	for i in 320:
@@ -121,6 +131,8 @@ func _build_map() -> void:
 			continue  # tüccarın ve Kâhin'in çevresi açık kalsın
 		if absf(pos.x - SPAWN_POINT.x) < 70.0 or absf(pos.y - SPAWN_POINT.y) < 70.0:
 			continue  # yollar açık kalsın
+		if _near_house(pos, 120.0):
+			continue
 		var crowded := false
 		for o in _obstacle_spots:
 			if o.distance_to(pos) < 55.0:
@@ -128,6 +140,48 @@ func _build_map() -> void:
 				break
 		if not crowded:
 			_add_obstacle(pos, kind, s, v)
+	_build_decor()
+
+
+func _near_house(pos: Vector2, dist: float) -> bool:
+	for h in CAMP_HOUSES:
+		if pos.distance_to(h[0]) < dist:
+			return true
+	return false
+
+
+## Çayıra çalı, çiçek ve ot sprite'ları (yalnızca görüntü; çarpışma yok, ağ senkronu gerekmez).
+func _build_decor() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = MAP_SEED + 1  # engellerin dizilişi değişmesin diye ayrı tohum
+	for i in DECOR_COUNT:
+		var pos := Vector2(rng.randf_range(40, MAP_SIZE.x - 40), rng.randf_range(60, MAP_SIZE.y - 30))
+		var roll := rng.randf()
+		var kind := "bush" if roll < 0.22 else ("flower" if roll < 0.6 else "grass")
+		var row: Array = Sprites.DECOR[kind]
+		var ids: Array = row[0]
+		var tex := Sprites.foliage(ids[rng.randi() % ids.size()])
+		var height := rng.randf_range(row[1].x, row[1].y)
+		var flip := rng.randf() < 0.5
+		if pos.distance_to(SPAWN_POINT) < 250.0 or _near_house(pos, 80.0):
+			continue
+		if absf(pos.x - SPAWN_POINT.x) < 45.0 or absf(pos.y - SPAWN_POINT.y) < 45.0:
+			continue
+		var blocked := false
+		for o in _obstacle_spots:
+			if o.distance_to(pos) < 30.0:
+				blocked = true
+				break
+		if blocked:
+			continue
+		var sp := Sprite2D.new()
+		sp.texture = tex
+		sp.centered = false
+		sp.offset = Vector2(-tex.get_width() * 0.5, -tex.get_height())
+		sp.scale = Vector2(-1 if flip else 1, 1) * (height / tex.get_height())
+		sp.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		sp.position = pos
+		props.add_child(sp)
 
 
 func _add_wall(rect: Rect2) -> void:
