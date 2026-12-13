@@ -9,6 +9,7 @@ const Minimap := preload("res://scripts/minimap.gd")
 const Zones := preload("res://scripts/zones.gd")
 const PartyUI := preload("res://scripts/party_ui.gd")
 const LeaderboardUI := preload("res://scripts/leaderboard_ui.gd")
+const UiIcons := preload("res://scripts/ui_icons.gd")
 
 @onready var stats_panel: Control = %StatsPanel
 @onready var name_label: Label = %NameLabel
@@ -139,19 +140,13 @@ func _ready() -> void:
 
 func _build_quest_box() -> void:
 	_quest_box = PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.07, 0.06, 0.72)
-	style.border_color = Color(0.45, 0.55, 0.8, 0.9)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(8)
-	_quest_box.add_theme_stylebox_override("panel", style)
+	_quest_box.theme_type_variation = &"QuestPanel"
 	_quest_box.position = Vector2(12, 166)
-	_quest_box.custom_minimum_size = Vector2(300, 0)
 	_quest_box.custom_minimum_size = Vector2(300, 0)
 	add_child(_quest_box)
 	var row := HBoxContainer.new()
 	_quest_box.add_child(row)
+	row.add_child(UiIcons.rect("gorev", Color(0.75, 0.82, 1.0), 22.0))
 	_quest_label = Label.new()
 	_quest_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_quest_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

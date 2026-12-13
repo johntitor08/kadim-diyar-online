@@ -3,6 +3,7 @@ extends PanelContainer
 ## Veriyi yerel oyuncunun client_inv kopyasından okur; işlemler sunucuya istek olarak gider.
 
 const Items := preload("res://scripts/items.gd")
+const UiIcons := preload("res://scripts/ui_icons.gd")
 
 var player = null
 var _title: Label
@@ -16,13 +17,6 @@ var _dirty := true
 func _init() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.07, 0.06, 0.92)
-	style.border_color = Color(0.62, 0.48, 0.25, 0.95)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(12)
-	add_theme_stylebox_override("panel", style)
 	custom_minimum_size = Vector2(390, 0)
 
 	var vb := VBoxContainer.new()
@@ -30,6 +24,7 @@ func _init() -> void:
 	add_child(vb)
 	var top := HBoxContainer.new()
 	vb.add_child(top)
+	top.add_child(UiIcons.rect("canta", Color(1, 0.88, 0.6), 26.0))
 	_title = Label.new()
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.add_theme_font_size_override("font_size", 18)
@@ -122,6 +117,7 @@ func _rebuild() -> void:
 
 func _equipped_row(slot_name: String, item: Dictionary) -> Control:
 	var row := HBoxContainer.new()
+	row.add_child(UiIcons.rect("kilic" if slot_name == "Silah" else "zirh", Items.color_of(item), 22.0))
 	var slot := Label.new()
 	slot.text = slot_name
 	slot.custom_minimum_size = Vector2(52, 0)
@@ -142,6 +138,7 @@ func _equipped_row(slot_name: String, item: Dictionary) -> Control:
 func _item_row(item: Dictionary) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
+	row.add_child(UiIcons.rect(UiIcons.for_item(item), Items.color_of(item), 30.0))
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_theme_constant_override("separation", 0)

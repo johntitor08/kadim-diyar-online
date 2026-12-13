@@ -1,15 +1,59 @@
 extends Node
-## Ses efektleri: hepsi açılışta kodla sentezlenir, harici ses dosyası yok.
-## M tuşu sesi açıp kapatır.
+## Ses efektleri ve bölge müziği. Efektlerin bir kısmı hazır ses dosyasıdır (FILES), kalanı açılışta
+## kodla sentezlenir. Müzik bulunulan bölgeye, kampa ve yakındaki boss'a göre yumuşak geçişle değişir.
+## M tuşu sesi ve müziği açıp kapatır. Kaynaklar ve lisanslar: assets/LISANSLAR.md (hepsi CC0).
 
 const RATE := 22050
 const HEAR_RANGE := 750.0
+const Zones := preload("res://scripts/zones.gd")
 
-var muted := false
+## Hazır efektler: ad -> [ses düzeyi (dB), varyant dosyaları...]. Her çalışta varyantlardan biri seçilir.
+## Burada olmayan efektler (hurt, kill, loot, spin, dash) sentezle kalır.
+const SFX_DIR := "res://assets/ses/"
+const FILES := {
+	"swing": [-2.0, "rpg_sound_pack/battle/swing.wav", "rpg_sound_pack/battle/swing2.wav",
+		"rpg_sound_pack/battle/swing3.wav"],
+	"hit": [0.0, "rpg_kenney/OGG/knifeSlice.ogg", "rpg_kenney/OGG/knifeSlice2.ogg", "rpg_kenney/OGG/chop.ogg"],
+	"coin": [-2.0, "rpg_sound_pack/inventory/coin.wav", "rpg_sound_pack/inventory/coin2.wav",
+		"rpg_sound_pack/inventory/coin3.wav"],
+	"potion": [0.0, "rpg_sound_pack/inventory/bubble.wav", "rpg_sound_pack/inventory/bubble2.wav"],
+	"heal": [0.0, "rpg_sound_pack/battle/spell.wav"],
+	"levelup": [2.0, "jingles/OGG/jingles_NES/jingles_NES05.ogg"],
+	"quest": [2.0, "jingles/OGG/jingles_STEEL/jingles_STEEL00.ogg"],
+	"boss": [4.0, "rpg_sound_pack/NPC/giant/giant1.wav", "rpg_sound_pack/NPC/giant/giant3.wav",
+		"rpg_sound_pack/NPC/giant/giant5.wav"],
+}
+
+## Müzik: parça adı -> dosya. Hangi durumda hangisinin çaldığı _pick_track()'te.
+const MUSIC_DIR := "res://assets/muzik/"
+const MUSIC := {
+	"kamp": "kamp_town_theme.mp3",
+	"cayir": "cayir_field_of_dreams.mp3",
+	"mezarlik": "mezarlik_creepy_forest.ogg",
+	"magara": "volkan_cave_theme.ogg",
+	"boss": "boss_battle_theme_a.mp3",
+}
+const ZONE_MUSIC := {"meadow": "cayir", "graveyard": "mezarlik", "glacier": "magara",
+	"volcano": "magara", "ocean": "cayir"}
+const MUSIC_DB := -16.0
+const MUSIC_FADE := 1.6
+const CAMP_RADIUS := 650.0
+const BOSS_MUSIC_RANGE := 900.0
+
+var muted := false:
+	set(v):
+		muted = v
+		for m in _music:
+			m.stream_paused = v
 var _active := false
 var _streams: Dictionary = {}
+var _gain: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
+var _music: Array[AudioStreamPlayer] = []
+var _music_cur := 0
+var _track := ""
+var _music_check := 0.0
 
 
 func _ready() -> void:
@@ -18,10 +62,80 @@ func _ready() -> void:
 		return
 	_active = true
 	_build()
+	_load_files()
 	for i in 10:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
+	for i in 2:
+		var m := AudioStreamPlayer.new()
+		m.volume_db = -80.0
+		add_child(m)
+		_music.append(m)
+
+
+func _process(delta: float) -> void:
+	if not _active:
+		return
+	_music_check -= delta
+	if _music_check > 0.0:
+		return
+	_music_check = 0.5
+	if Network.is_dedicated:
+		return
+	var t := _pick_track()
+	if t != _track:
+		_switch_music(t)
+
+
+## Yerel oyuncu yoksa (menü) kamp müziği; boss yakındaysa savaş müziği; çayırda kampın yanında kamp müziği.
+func _pick_track() -> String:
+	var lp = get_tree().get_first_node_in_group("local_player")
+	if lp == null:
+		return "kamp"
+	var pos: Vector2 = lp.global_position
+	for g in ["boss", "zone_boss"]:
+		for b in get_tree().get_nodes_in_group(g):
+			if b is Node2D and b.global_position.distance_to(pos) < BOSS_MUSIC_RANGE:
+				return "boss"
+	var zone := Zones.zone_at(pos)
+	if zone == "meadow" and pos.distance_to(Zones.ZONES.meadow.entry) < CAMP_RADIUS:
+		return "kamp"
+	return ZONE_MUSIC.get(zone, "cayir")
+
+
+func _switch_music(track: String) -> void:
+	_track = track
+	var stream = load(MUSIC_DIR + MUSIC[track])
+	if stream == null:
+		return
+	stream.loop = true
+	var old := _music[_music_cur]
+	_music_cur = 1 - _music_cur
+	var cur := _music[_music_cur]
+	cur.stream = stream
+	cur.volume_db = -40.0
+	cur.play()
+	cur.stream_paused = muted
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(cur, "volume_db", MUSIC_DB, MUSIC_FADE)
+	if old.playing:
+		tw.tween_property(old, "volume_db", -60.0, MUSIC_FADE)
+		tw.chain().tween_callback(old.stop)
+
+
+## FILES tablosundaki hazır sesleri yükler; dosyası bulunamayan efekt sentezle kalır.
+func _load_files() -> void:
+	for sound in FILES:
+		var row: Array = FILES[sound]
+		var list: Array[AudioStream] = []
+		for path in row.slice(1):
+			var st = load(SFX_DIR + path)
+			if st is AudioStream:
+				list.append(st)
+		if not list.is_empty():
+			_streams[sound] = list
+			_gain[sound] = row[0]
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -45,8 +159,9 @@ func play(sound: String, pos = null, volume_db := 0.0) -> void:
 		db -= 18.0 * d / HEAR_RANGE
 	var p := _players[_next]
 	_next = (_next + 1) % _players.size()
-	p.stream = _streams[sound]
-	p.volume_db = db - 8.0
+	var st = _streams[sound]
+	p.stream = st.pick_random() if st is Array else st
+	p.volume_db = db - 8.0 + _gain.get(sound, 0.0)
 	p.pitch_scale = randf_range(0.94, 1.06)
 	p.play()
 

@@ -3,6 +3,7 @@ extends PanelContainer
 ## yenilenir. Satış çanta penceresinden yapılır; market açılınca çanta da açılır.
 
 const Items := preload("res://scripts/items.gd")
+const UiIcons := preload("res://scripts/ui_icons.gd")
 
 var player = null
 var _gold: Label
@@ -15,19 +16,13 @@ var _last_second := -1
 func _init() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.09, 0.07, 0.05, 0.94)
-	style.border_color = Color(0.85, 0.65, 0.3, 0.95)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(12)
-	add_theme_stylebox_override("panel", style)
 	custom_minimum_size = Vector2(400, 0)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
 	add_child(vb)
 	var top := HBoxContainer.new()
 	vb.add_child(top)
+	top.add_child(UiIcons.rect("altin", Color(1, 0.85, 0.45), 26.0))
 	var title := Label.new()
 	title.text = "Tüccar"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -106,7 +101,7 @@ func _rebuild() -> void:
 	for c in _list.get_children():
 		c.queue_free()
 	# İksir satırı
-	_list.add_child(_row("Can İksiri", "Azami canın %%%d'ı" % int(player.POTION_HEAL * 100), Color(0.95, 0.4, 0.45),
+	_list.add_child(_row("iksir", "Can İksiri", "Azami canın %%%d'ı" % int(player.POTION_HEAL * 100), Color(0.95, 0.4, 0.45),
 		player.POTION_COST, player.potions < player.POTION_MAX and player.gold >= player.POTION_COST,
 		"%d/%d" % [player.potions, player.POTION_MAX], func() -> void: player.try_buy_potion()))
 	_list.add_child(HSeparator.new())
@@ -125,13 +120,14 @@ func _rebuild() -> void:
 		var stat := "%s  (%s)" % [Items.stat_text(item), ("%+d" % diff) if diff != 0 else "aynı"]
 		var can: bool = not sold and not bag_full and player.gold >= int(item.price)
 		var index: int = i
-		_list.add_child(_row(Items.display_name(item), stat, Items.color_of(item), int(item.price), can,
+		_list.add_child(_row(UiIcons.for_item(item), Items.display_name(item), stat, Items.color_of(item), int(item.price), can,
 			"Satıldı" if sold else ("Çanta dolu" if bag_full else ""), func() -> void: player.try_market_buy(index)))
 
 
-func _row(title: String, sub: String, col: Color, price: int, enabled: bool, note: String, action: Callable) -> Control:
+func _row(icon: String, title: String, sub: String, col: Color, price: int, enabled: bool, note: String, action: Callable) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
+	row.add_child(UiIcons.rect(icon, col, 30.0))
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_theme_constant_override("separation", 0)
