@@ -80,8 +80,7 @@ Her seviyede +20 maks. can ve +4 hasar kazanılır. 5 saniye hasar almazsan can�
   sprite'ı (`scripts/look.gd`, `scripts/sprites.gd`). Balçık, Lav Balçığı, Ork, Yeti, Buz Golemi, Ateş İblisi ve
   Kadim Dev Monster Builder parçalarından birleştirilir, yürürken kol ve bacakları oynar (`scripts/monsters.gd`).
   Kurt, Kar Kurdu, Zombi, İskelet Okçu, Hayalet, Dev Yengeç, Korsan, Ejderha ve Kraken Blender'da modellenip
-  sprite karesi olarak render edilir (`tools/make_monsters.py`, `scripts/blender_monsters.gd`); kurtlar hazır bir
-  low-poly kurt modelinin kendi animasyonlarından (koşu, bekleme, dövüş) üretilir. NPC'ler kodla çizilir.
+  sprite karesi olarak render edilir (`tools/make_monsters.py`, `scripts/blender_monsters.gd`); NPC'ler kodla çizilir.
 - **Hazır assetler ve lisanslar:** `assets/LISANSLAR.md`. İkonlar game-icons.net'ten (Lorc, Delapouite,
   Zeromancer; CC BY 3.0, atıf gerekir); diğer tüm görsel ve sesler CC0 (Kenney, OpenGameArt).
 - **Tuşlar** hem fiziksel konumla hem harfle tanımlıdır (farklı klavye düzenlerinde ve tuş kodunu gizleyen

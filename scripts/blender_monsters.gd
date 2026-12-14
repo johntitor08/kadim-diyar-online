@@ -10,8 +10,8 @@ const COUNTS := {"idle": 4, "walk": 6, "attack": 3}
 ## tür: [ORTHO (yarıçap birimi), yürüme kare/sn, en üst nokta (yarıçap), saydamlık, çizim ölçeği]
 ## Çizim ölçeği: insan boyundaki canavarlar oyuncu sprite'larının yanında küçük kalmasın diye büyütülür.
 const TYPES := {
-	"wolf": [4.5, 12.0, 2.1, 1.0, 1.0],
-	"snow_wolf": [4.5, 14.0, 2.1, 1.0, 1.0],
+	"wolf": [4.5, 12.0, 1.85, 1.0, 1.0],
+	"snow_wolf": [4.5, 14.0, 1.85, 1.0, 1.0],
 	"zombie": [4.5, 6.0, 2.5, 1.0, 1.2],
 	"skeleton": [4.5, 9.0, 2.45, 1.0, 1.2],
 	"ghost": [4.5, 6.0, 2.4, 0.8, 1.1],

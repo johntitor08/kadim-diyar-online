@@ -9,7 +9,6 @@ Birim: 1 Blender birimi = canavarın oyundaki yarıçapı. Kamera ortografik, OR
 kare görür; zemindeki (0,0,0) noktası karenin (0.5, 0.85) noktasına düşer. Canavar sağa (+X) bakar
 ve kameraya biraz döner; oyun sola giderken yatay aynalar (scripts/blender_monsters.gd).
 Görünüm: düz renk bantlı toon gölgelendirme + ters kabuk (inverted hull) dış çizgisi.
-Kurtlar, varsa assets/_indirilen/modeller/wolf_lowpoly.blend modelinin animasyonlarından render edilir.
 """
 import math
 import os
@@ -22,9 +21,6 @@ from mathutils import Euler, Matrix, Vector
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 OUT = os.path.join(ROOT, "assets", "karakterler", "blender_canavarlar")
-## Hazır low-poly kurt (iskeletli, animasyonlu). Lisansı belirsiz olduğu için repoda değil:
-## assets/_indirilen/ git'e kapalıdır. Dosya yoksa kurtlar kodla kurulan modelle render edilir.
-WOLF_BLEND = os.path.join(ROOT, "assets", "_indirilen", "modeller", "wolf_lowpoly.blend")
 ORTHO = 4.5  # varsayılan; büyük canavarlar MONSTERS tablosunda kendi değerini verir
 FOOT = (0.5, 0.85)
 ELEV = math.radians(24.0)  # oyundaki gölge elipsi (1 : 0.4) ile aynı bakış açısı
@@ -389,73 +385,6 @@ def build_wolf(fur, dark, belly, eye):
                 jaw.rotation_euler.y = 0.2
                 tail.rotation_euler.y = -0.2
     return pose
-
-
-# --- Hazır low-poly kurt ---
-
-## Pozlar: (animasyon, kareler). Saldırı: çömelme, atılma, toparlanma.
-WOLF_FRAMES = {
-    "idle": ("Alpha idle", (1, 17, 33, 49)),
-    "walk": ("RunCycle", (1, 6, 11, 16, 21, 26)),
-    "attack": ("Fight", (31, 55, 67)),
-}
-
-
-def build_wolf_model(top, under, dark, eye):
-    """Modelin malzemeleri: 002 beyaz (karın, bacak), 003 koyu gri (sırt), 004 siyah (burun), 005 kırmızı (göz)."""
-    with bpy.data.libraries.load(WOLF_BLEND, link=False) as (src, dst):
-        dst.objects = ["Armature", "Cube"]
-        dst.actions = sorted({a for f in WOLF_FRAMES.values() for a in [f[0]]})
-    arm = bpy.data.objects["Armature"]
-    body = bpy.data.objects["Cube"]
-    sc = bpy.context.scene
-    for o in (arm, body):
-        sc.collection.objects.link(o)
-    root = joint("root", None, (0, 0, 0))
-    fit = joint("fit", root, (0, 0, 0))
-    arm.parent = fit
-    arm.animation_data_create()
-    arm.animation_data.action = bpy.data.actions["Alpha idle"]
-    sc.frame_set(1)
-    bpy.context.view_layer.update()
-    lo = Vector((1e9,) * 3)
-    hi = Vector((-1e9,) * 3)
-    deps = bpy.context.evaluated_depsgraph_get()
-    ev = body.evaluated_get(deps)
-    for v in ev.to_mesh().vertices:
-        w = body.matrix_world @ v.co
-        lo = Vector(map(min, lo, w))
-        hi = Vector(map(max, hi, w))
-    ev.to_mesh_clear()
-    # Model -Y yönüne bakar: +X'e çevrilir, gövde boyu 2.9 yarıçap olur, ayaklar zemine oturur
-    k = 2.9 / (hi.y - lo.y)
-    fit.location = (-(lo.x + hi.x) * 0.5, -(lo.y + hi.y) * 0.5, -lo.z)
-    REST["fit"] = (fit, Vector(fit.location), Euler((0, 0, 0)))
-    root.rotation_euler = (0, 0, math.pi / 2 - 0.45)
-    root.scale = (k, k, k)
-    REST["root"] = (root, Vector((0, 0, 0)), Euler(root.rotation_euler))
-    bpy.context.view_layer.update()
-    mats = [toon(under), toon(top), toon(dark), glow(eye)]
-    for i, m in enumerate(mats):
-        body.data.materials[i] = m
-    for _ in mats:
-        body.data.materials.append(outline_mat())
-    mod = body.modifiers.new("cizgi", "SOLIDIFY")
-    mod.thickness = OUTLINE / body.matrix_world.to_scale().x
-    mod.offset = 1.0
-    mod.use_flip_normals = True
-    mod.use_rim = False
-    mod.material_offset = len(mats)
-
-    def pose(kind, i, n):
-        act, frames = WOLF_FRAMES[kind]
-        arm.animation_data.action = bpy.data.actions[act]
-        sc.frame_set(frames[i % len(frames)])
-    return pose
-
-
-def wolf_builder(top, under, dark, eye, fallback):
-    return lambda: build_wolf_model(top, under, dark, eye) if os.path.exists(WOLF_BLEND) else fallback()
 
 
 # --- Zombi ---
@@ -1015,11 +944,9 @@ def build_kraken():
 
 MONSTERS = {
     # tür: (kurucu, kare çözünürlüğü, oyundaki yarıçap (dış çizgi kalınlığı için), dış çizgi rengi[, ORTHO])
-    "wolf": (wolf_builder((0.5, 0.51, 0.57), (0.84, 0.83, 0.8), (0.12, 0.1, 0.1), (1.0, 0.78, 0.15),
-                          lambda: build_wolf((0.6, 0.6, 0.66), (0.42, 0.42, 0.48), (0.82, 0.8, 0.78), (1.0, 0.78, 0.15))),
+    "wolf": (lambda: build_wolf((0.6, 0.6, 0.66), (0.42, 0.42, 0.48), (0.82, 0.8, 0.78), (1.0, 0.78, 0.15)),
              192, 16, (0.1, 0.08, 0.1)),
-    "snow_wolf": (wolf_builder((0.78, 0.85, 0.95), (0.98, 0.99, 1.0), (0.2, 0.24, 0.32), (0.35, 0.8, 1.0),
-                               lambda: build_wolf((0.9, 0.93, 0.98), (0.7, 0.78, 0.88), (1.0, 1.0, 1.0), (0.35, 0.8, 1.0))),
+    "snow_wolf": (lambda: build_wolf((0.9, 0.93, 0.98), (0.7, 0.78, 0.88), (1.0, 1.0, 1.0), (0.35, 0.8, 1.0)),
                   192, 16, (0.14, 0.18, 0.28)),
     "zombie": (build_zombie, 192, 17, (0.1, 0.08, 0.09)),
     "skeleton": (build_skeleton, 192, 15, (0.12, 0.1, 0.1)),
