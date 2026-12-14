@@ -42,6 +42,9 @@ Seçimler `scripts/sprites.gd`, `scripts/look.gd` ve `scripts/monsters.gd` için
 - `karakterler/blender_canavarlar`: projenin kendi üretimi, hazır paket değil. Kurt, Kar Kurdu, Zombi, İskelet Okçu,
   Hayalet, Dev Yengeç, Korsan, Ejderha ve Kraken; `tools/make_monsters.py` Blender'da modelleyip render eder
   (`blender -b --factory-startup -P tools/make_monsters.py -- [tür ...]`).
+  Kurt ve Kar Kurdu kareleri hazır bir low-poly kurt modelinden (iskeletli, animasyonlu `.blend`) render edilir.
+  **Modelin kaynağı ve lisansı henüz doğrulanmadı;** model dosyası repoda değildir, betik onu git'e kapalı
+  `assets/_indirilen/modeller/wolf_lowpoly.blend` yolundan okur (yoksa kodla kurulan kurdu kullanır).
 
 Dışa aktarım (`export_presets.cfg`) yalnızca bu klasörleri alır; paketlerin geri kalanı oyuna girmez.
 
