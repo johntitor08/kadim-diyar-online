@@ -29,6 +29,13 @@ func _ready() -> void:
 	footer.add_theme_font_size_override("font_size", 11)
 	footer.add_theme_color_override("font_color", Color(0.7, 0.62, 0.5, 0.8))
 	status_label.add_sibling(footer)
+	# game-icons.net ikonları CC BY 3.0: dağıtımda atıf zorunlu (assets/LISANSLAR.md)
+	var credits := Label.new()
+	credits.text = "İkonlar: Lorc, Delapouite, Zeromancer — game-icons.net (CC BY 3.0)\nGörsel ve sesler: Kenney ve OpenGameArt sanatçıları (CC0)"
+	credits.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	credits.add_theme_font_size_override("font_size", 9)
+	credits.add_theme_color_override("font_color", Color(0.7, 0.62, 0.5, 0.55))
+	footer.add_sibling(credits)
 	if Network.is_web():
 		get_node("Center/Panel/VBox/AddressCaption").text = "Sunucu (Otomatik = resmi sunucu)"
 		address_edit.text = Network.WEB_AUTO_ADDRESS
