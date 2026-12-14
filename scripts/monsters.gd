@@ -53,6 +53,13 @@ const RECIPES := {
 		"eyes": [["eye_yellow", -28, -36, 0.75], ["eye_yellow", 28, -36, 0.75]],
 		"mouth": ["mouthE", 0, 22, 0.9],
 	},
+	"goblin": {
+		"body": ["body_yellowC", 194.0], "height": 2.3,
+		"legs": ["leg_yellowA", "legA", 30, 78], "arms": ["arm_yellowB", "armB", 60, -10],
+		"details": [["detail_yellow_ear", 74, -60, 1.3]],
+		"eyes": [["eye_human_green", -28, -36, 0.75], ["eye_human_green", 28, -36, 0.75]],
+		"mouth": ["mouthH", 0, 26, 0.8],
+	},
 	"boss": {
 		"body": ["body_darkD", 182.0], "height": 2.7,
 		"legs": ["leg_darkE", "legE", 46, 70], "arms": ["arm_darkD", "armD", 78, -20],

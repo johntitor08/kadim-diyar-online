@@ -1,5 +1,5 @@
 extends StaticBody2D
-## Haritadaki engeller: ağaç, kaya, ev, kamp ateşi, tüccar tezgâhı, Kâhin. Seed ile üretildiği için senkron gerekmez.
+## Haritadaki engeller: ağaç, kaya, ev, kamp ateşi, tüccar tezgâhı, Kâhin, Demirci. Seed ile üretildiği için senkron gerekmez.
 ## Ağaç, kaya ve evler hazır sprite (sprites.gd); diğerleri kodla çizilir.
 
 const DayNight := preload("res://scripts/daynight.gd")
@@ -33,6 +33,8 @@ func _ready() -> void:
 			shape.radius = size * 0.8
 		"oracle":
 			shape.radius = size * 0.6
+		"smith":
+			shape.radius = size * 0.9
 		"tomb", "ice", "obsidian":
 			shape.radius = size * 0.6
 		"deadtree", "snowpine", "palm":
@@ -45,6 +47,8 @@ func _ready() -> void:
 			shape.radius = size * 0.9
 	if kind == "campfire":
 		DayNight.add_light(self, 340.0, Color(1.0, 0.62, 0.3), 1.3)
+	elif kind == "smith":
+		DayNight.add_light(self, 170.0, Color(1.0, 0.5, 0.2), 0.9, Vector2(-size * 1.0, -size * 0.8))
 	elif kind == "vent":
 		DayNight.add_light(self, 120.0, Color(1.0, 0.45, 0.2), 0.8)
 	var cs := CollisionShape2D.new()
@@ -55,7 +59,7 @@ func _ready() -> void:
 	# Küçültülen sprite'lar mipmap'le yumuşak görünsün
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(cs)
-	set_process(kind in ["campfire", "oracle", "vent"])
+	set_process(kind in ["campfire", "oracle", "vent", "smith"])
 
 
 func _process(delta: float) -> void:
@@ -81,6 +85,8 @@ func _draw() -> void:
 			_draw_merchant()
 		"oracle":
 			_draw_oracle()
+		"smith":
+			_draw_smith()
 		"tomb":
 			_draw_tomb()
 		"ice":
@@ -197,6 +203,66 @@ func _draw_oracle() -> void:
 	var mark_y := label_y - 20.0 + float_y
 	draw_string_outline(font, Vector2(-20, mark_y), "!", HORIZONTAL_ALIGNMENT_CENTER, 40, 22, 5, Color(0, 0, 0, 0.85))
 	draw_string(font, Vector2(-20, mark_y), "!", HORIZONTAL_ALIGNMENT_CENTER, 40, 22, Color(1.0, 0.85, 0.25))
+
+
+## Demirci: solda kor dolu ocak, önde örs, örse çekiç vuran usta ve vuruşta sıçrayan kıvılcımlar.
+func _draw_smith() -> void:
+	var s := size
+	_shadow(s * 1.7)
+	# Ocak (taş blok + kor)
+	var forge := Vector2(-s * 1.05, 0)
+	draw_rect(Rect2(forge.x - s * 0.6, -s * 1.1, s * 1.2, s * 1.1), Color(0.42, 0.4, 0.4))
+	for i in 3:
+		draw_line(Vector2(forge.x - s * 0.6, -s * 0.35 * (i + 1)), Vector2(forge.x + s * 0.6, -s * 0.35 * (i + 1)),
+			Color(0.3, 0.28, 0.28), 1.5)
+	var glow := 0.75 + 0.25 * sin(_t * 6.0) + 0.1 * sin(_t * 17.0)
+	draw_circle(forge + Vector2(0, -s * 1.15), s * 0.9, Color(1.0, 0.45, 0.1, 0.12 * glow))
+	draw_rect(Rect2(forge.x - s * 0.5, -s * 1.25, s * 1.0, s * 0.2), Color(0.95, 0.35 + 0.15 * glow, 0.08))
+	for i in 4:
+		draw_circle(forge + Vector2(-s * 0.35 + i * s * 0.23, -s * 1.27), 3.0, Color(1.0, 0.8, 0.3, glow))
+	# Baca dumanı
+	for i in 3:
+		var k := fposmod(_t * 0.35 + i / 3.0, 1.0)
+		draw_circle(forge + Vector2(sin(_t + i) * 5.0, -s * 1.5 - k * s * 1.6), 4.0 + k * 7.0, Color(0.5, 0.5, 0.52, 0.35 * (1.0 - k)))
+	# Usta (örsün arkasında)
+	var hit := fposmod(_t * 1.2, 1.0)  # bir vuruş döngüsü
+	var down := hit > 0.55 and hit < 0.7
+	var body := Vector2(s * 0.45, -s * 1.0)
+	draw_circle(body, s * 0.62, Color(0.55, 0.32, 0.2))           # deri önlük
+	draw_rect(Rect2(body.x - s * 0.3, body.y - s * 0.1, s * 0.6, s * 0.7), Color(0.4, 0.24, 0.14))
+	var head := body + Vector2(0, -s * 0.85)
+	draw_circle(head, s * 0.36, Color(0.88, 0.68, 0.52))
+	draw_arc(head + Vector2(0, s * 0.12), s * 0.3, 0.2, PI - 0.2, 10, Color(0.35, 0.2, 0.12), 4.0)  # sakal
+	draw_circle(head + Vector2(-3.5, -2), 1.5, Color(0.1, 0.1, 0.1))
+	draw_circle(head + Vector2(3.5, -2), 1.5, Color(0.1, 0.1, 0.1))
+	# Çekiç: kalkar, iner
+	var ang := lerpf(-2.3, -0.5, clampf((hit - 0.4) / 0.25, 0.0, 1.0)) if hit < 0.7 else lerpf(-0.5, -2.3, (hit - 0.7) / 0.3)
+	var shoulder := body + Vector2(-s * 0.35, -s * 0.2)
+	var hand := shoulder + Vector2.from_angle(ang) * s * 0.75
+	draw_line(shoulder, hand, Color(0.88, 0.68, 0.52), 5.0)
+	var head_dir := Vector2.from_angle(ang)
+	draw_line(hand, hand + head_dir * s * 0.45, Color(0.45, 0.3, 0.15), 3.0)
+	var hammer := hand + head_dir * s * 0.45
+	draw_set_transform(hammer, ang, Vector2.ONE)
+	draw_rect(Rect2(-4, -7, 9, 14), Color(0.35, 0.35, 0.38))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# Örs
+	var anvil := Vector2(-s * 0.15, -s * 0.15)
+	draw_rect(Rect2(anvil.x - s * 0.22, anvil.y - s * 0.2, s * 0.44, s * 0.35), Color(0.22, 0.22, 0.25))
+	draw_colored_polygon(PackedVector2Array([anvil + Vector2(-s * 0.7, -s * 0.2), anvil + Vector2(s * 0.55, -s * 0.2),
+		anvil + Vector2(s * 0.5, -s * 0.45), anvil + Vector2(-s * 0.45, -s * 0.45), anvil + Vector2(-s * 0.85, -s * 0.3)]),
+		Color(0.3, 0.3, 0.34))
+	draw_line(anvil + Vector2(-s * 0.45, -s * 0.45), anvil + Vector2(s * 0.5, -s * 0.45), Color(0.55, 0.55, 0.6), 2.0)
+	draw_rect(Rect2(anvil.x - s * 0.2, anvil.y - s * 0.52, s * 0.4, 5), Color(1.0, 0.55 + 0.3 * glow, 0.2))  # kızgın demir
+	if down:
+		for i in 6:
+			var a := -PI * 0.5 + (i - 2.5) * 0.45
+			var k := (hit - 0.55) / 0.15
+			var p := anvil + Vector2(0, -s * 0.55) + Vector2.from_angle(a) * (6.0 + k * 22.0)
+			draw_circle(p, 2.0, Color(1.0, 0.85, 0.35, 1.0 - k))
+	var font := ThemeDB.fallback_font
+	draw_string_outline(font, Vector2(-60, -s * 2.55), "Demirci", HORIZONTAL_ALIGNMENT_CENTER, 120, 13, 4, Color(0, 0, 0, 0.85))
+	draw_string(font, Vector2(-60, -s * 2.55), "Demirci", HORIZONTAL_ALIGNMENT_CENTER, 120, 13, Color(1.0, 0.65, 0.35))
 
 
 # --- Bölge engelleri ---

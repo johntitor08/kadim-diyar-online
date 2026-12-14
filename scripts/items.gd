@@ -1,7 +1,7 @@
 extends RefCounted
 ## Eşyalar: silah ve zırh. Her eşya JSON'a yazılabilen bir sözlüktür:
-##   {"id": int, "slot": "weapon"|"armor", "rarity": 0-2, "ilvl": int, "power": int, "name": String}
-## Silahın gücü hasara, zırhın gücü azami cana eklenir.
+##   {"id": int, "slot": "weapon"|"armor", "rarity": 0-2, "ilvl": int, "power": int, "name": String, "plus": 0-7}
+## Silahın gücü hasara, zırhın gücü azami cana eklenir. Demirci eşyayı +1..+7 güçlendirir (her kademe %15).
 
 const INV_MAX := 12
 const RARITY_NAMES := ["Sıradan", "Nadir", "Efsanevi"]
@@ -25,20 +25,27 @@ const LOOT := {
 	"crab": [0.15, 8, 11], "pirate": [0.2, 9, 12], "kraken": [1.0, 15, 20],
 }
 const BOSSES := ["boss", "dragon", "kraken"]
+## Demirci: en yüksek kademe, kademe başına güç artışı ve bir sonraki kademeye çıkma şansı.
+## Başarısız denemede yalnızca altın gider, eşya bozulmaz.
+const MAX_PLUS := 7
+const PLUS_POWER := 0.15
+const UPGRADE_CHANCE := [1.0, 1.0, 0.9, 0.75, 0.6, 0.45, 0.3]
 
 
-static func power_of(slot: String, rarity: int, ilvl: int) -> int:
+static func power_of(slot: String, rarity: int, ilvl: int, plus := 0) -> int:
+	var k: float = POWER_MULT[rarity] * (1.0 + PLUS_POWER * plus)
 	if slot == "weapon":
-		return int(round((2.0 + ilvl * 1.3) * POWER_MULT[rarity]))
-	return int(round((10.0 + ilvl * 6.0) * POWER_MULT[rarity]))
+		return int(round((2.0 + ilvl * 1.3) * k))
+	return int(round((10.0 + ilvl * 6.0) * k))
 
 
-static func make(slot: String, rarity: int, ilvl: int) -> Dictionary:
+static func make(slot: String, rarity: int, ilvl: int, plus := 0) -> Dictionary:
 	rarity = clampi(rarity, 0, 2)
 	ilvl = clampi(ilvl, 1, 99)
+	plus = clampi(plus, 0, MAX_PLUS)
 	return {
-		"id": 0, "slot": slot, "rarity": rarity, "ilvl": ilvl,
-		"power": power_of(slot, rarity, ilvl), "name": NAMES[slot][rarity].pick_random(),
+		"id": 0, "slot": slot, "rarity": rarity, "ilvl": ilvl, "plus": plus,
+		"power": power_of(slot, rarity, ilvl, plus), "name": NAMES[slot][rarity].pick_random(),
 	}
 
 
@@ -55,8 +62,30 @@ static func roll_rarity(boss: bool) -> int:
 	return 1 if r < 0.22 else 0
 
 
-static func sell_price(item: Dictionary) -> int:
+static func _base_price(item: Dictionary) -> int:
 	return int((5 + int(item.get("ilvl", 1)) * 4) * SELL_MULT[clampi(int(item.get("rarity", 0)), 0, 2)])
+
+
+## Güçlendirilmiş eşya daha pahalıya satılır (her kademe +%50).
+static func sell_price(item: Dictionary) -> int:
+	return int(_base_price(item) * (1.0 + 0.5 * plus_of(item)))
+
+
+static func plus_of(item: Dictionary) -> int:
+	return clampi(int(item.get("plus", 0)), 0, MAX_PLUS)
+
+
+## Bir sonraki kademenin altın bedeli (eşya zaten +7 ise 0).
+static func upgrade_cost(item: Dictionary) -> int:
+	var plus := plus_of(item)
+	if item.is_empty() or plus >= MAX_PLUS:
+		return 0
+	return int(round(_base_price(item) * 0.8 * (plus + 1))) + 20 * (plus + 1)
+
+
+static func upgrade_chance(item: Dictionary) -> float:
+	var plus := plus_of(item)
+	return UPGRADE_CHANCE[plus] if plus < MAX_PLUS else 0.0
 
 
 static func stat_text(item: Dictionary) -> String:
@@ -68,7 +97,8 @@ static func stat_text(item: Dictionary) -> String:
 static func display_name(item: Dictionary) -> String:
 	if item.is_empty():
 		return "Yok"
-	return "%s (Sv %d)" % [item.name, int(item.ilvl)]
+	var plus := plus_of(item)
+	return "%s%s (Sv %d)" % [("+%d " % plus) if plus > 0 else "", item.name, int(item.ilvl)]
 
 
 static func color_of(item: Dictionary) -> Color:
@@ -86,7 +116,8 @@ static func sanitize(value) -> Dictionary:
 	var ilvl = value.get("ilvl", 1)
 	if not (rarity is int or rarity is float) or not (ilvl is int or ilvl is float):
 		return {}
-	var item := make(slot, int(rarity), int(ilvl))
+	var plus = value.get("plus", 0)
+	var item := make(slot, int(rarity), int(ilvl), int(plus) if (plus is int or plus is float) else 0)
 	var item_name = value.get("name", "")
 	if item_name is String and item_name in NAMES[slot][item.rarity]:
 		item.name = item_name

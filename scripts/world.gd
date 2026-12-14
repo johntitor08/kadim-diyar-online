@@ -29,6 +29,7 @@ const LavaPool := preload("res://scripts/lava_pool.gd")
 const GroundChunk := preload("res://scripts/ground_chunk.gd")
 const DayNight := preload("res://scripts/daynight.gd")
 const Sprites := preload("res://scripts/sprites.gd")
+const Achievements := preload("res://scripts/achievements.gd")
 ## Kampın çevresindeki evler: [konum, yapı numarası]. Yollara, tüccara ve Kâhin'e değmez.
 const CAMP_HOUSES := [
 	[Vector2(1290, 1430), 17], [Vector2(1910, 1430), 20],
@@ -64,6 +65,7 @@ var _autosave_wait := 0.0
 var _boss_wait := 0.0
 var _zone_empty := {}
 var _zone_boss_wait := {}
+var _goblin_wait := 0.0
 ## Mini harita için: bölge -> [[konum, tür]]
 var obstacles_by_zone := {}
 
@@ -116,6 +118,7 @@ func _build_map() -> void:
 	_add_obstacle(SPAWN_POINT, "campfire", 26.0, 0)
 	_add_obstacle(Player.MERCHANT_POS, "merchant", 26.0, 0)
 	_add_obstacle(Player.ORACLE_POS, "oracle", 24.0, 0)
+	_add_obstacle(Player.SMITH_POS, "smith", 26.0, 0)
 	for h in CAMP_HOUSES:
 		_add_obstacle(h[0], "house", 44.0, h[1])
 	GroundChunk.fill(self, self, Rect2(Vector2.ZERO, MAP_SIZE))
@@ -279,6 +282,7 @@ func _on_game_started() -> void:
 		_hosting = true
 		_autosave_wait = 0.0
 		_boss_wait = 0.0
+		_goblin_wait = 0.0
 		_save.load_file(Network.save_path)
 		Network.accounts = _save
 		for i in 14:
@@ -328,13 +332,25 @@ func _on_player_registered(id: int, player_name: String) -> void:
 	p.save_key = key
 	p.pvp_kills = clampi(_num(rec.get("pvp_kills"), 0), 0, 999999)
 	p.kills = clampi(_num(rec.get("kills"), 0), 0, 99999999)
+	p.quests_done = clampi(_num(rec.get("quests_done"), 0), 0, 999999)
+	p.achievements = Achievements.sanitize(rec.get("ach"))
+	var seen: Array = rec.get("visited") if rec.get("visited") is Array else []
+	for z in seen:
+		if z is String and Zones.ZONES.has(z) and not z in p.visited:
+			p.visited.append(z)
+	p.server_check_achievements(true)
+	var tid = rec.get("title", "")
+	if tid is String and tid != "":
+		p.server_set_title(tid)
 	var items: Array = rec.get("inv") if rec.get("inv") is Array else []
 	p.server_set_inventory(items, rec.get("weapon", {}), rec.get("armor", {}))
 	if id == multiplayer.get_unique_id():
 		p._send_inventory()  # uzak oyuncular kendi karakterleri oluşunca çantayı ister
+		p._send_achievements("")
 	if not rec.is_empty():
-		print("[Kayıt] %s yüklendi: seviye %d, altın %d, iksir %d, eşya %d, silah %s, zırh %s" % [player_name,
-			p.level, p.gold, p.potions, p.inv.size(), Items.display_name(p.weapon), Items.display_name(p.armor)])
+		print("[Kayıt] %s yüklendi: seviye %d, altın %d, iksir %d, eşya %d, silah %s, zırh %s, başarım %d, unvan %s" % [player_name,
+			p.level, p.gold, p.potions, p.inv.size(), Items.display_name(p.weapon), Items.display_name(p.armor),
+			p.achievements.size(), p.title if p.title != "" else "yok"])
 
 
 ## JSON'dan gelen sayılar float olur; sayı değilse varsayılan döner.
@@ -385,6 +401,7 @@ func _on_enemy_timer() -> void:
 	if _autosave_wait >= AUTOSAVE_INTERVAL:
 		_autosave_wait = 0.0
 		_save_all()
+	_goblin_tick()
 	# Boss: ölümünden (ya da açılıştan) boss_interval saniye sonra bir köşede uyanır.
 	if not get_tree().get_nodes_in_group("boss").is_empty():
 		_boss_wait = 0.0
@@ -393,6 +410,51 @@ func _on_enemy_timer() -> void:
 		if _boss_wait >= Network.boss_interval:
 			_boss_wait = 0.0
 			_spawn_boss()
+
+
+## Hazine Goblini: çayırda oyuncu varken goblin_interval saniyede bir, rastgele bir oyuncunun
+## 450–750 px uzağında belirir ve duyurulur. Aynı anda yalnızca bir tane olur.
+func _goblin_tick() -> void:
+	if not get_tree().get_nodes_in_group("goblin").is_empty():
+		_goblin_wait = 0.0
+		return
+	var here: Array = []
+	for p in players.get_children():
+		if not p.dead and Zones.zone_at(p.sync_pos) == "meadow":
+			here.append(p)
+	if here.is_empty():
+		return
+	_goblin_wait += enemy_timer.wait_time
+	if _goblin_wait < Network.goblin_interval:
+		return
+	_goblin_wait = 0.0
+	var near: Vector2 = here.pick_random().sync_pos
+	var pos := Vector2.ZERO
+	var ok := false
+	for attempt in 30:
+		pos = near + Vector2.from_angle(randf() * TAU) * randf_range(450.0, 750.0)
+		if not Rect2(Vector2(150, 150), MAP_SIZE - Vector2(300, 300)).has_point(pos) or pos.distance_to(SPAWN_POINT) < SAFE_RADIUS:
+			continue
+		var blocked := false
+		for o in _obstacle_spots:
+			if o.distance_to(pos) < 50.0:
+				blocked = true
+				break
+		if not blocked:
+			ok = true
+			break
+	if not ok:
+		return
+	_enemy_counter += 1
+	enemy_spawner.spawn({"name": "E%d" % _enemy_counter, "type": "goblin", "pos": pos})
+	var dir := _direction_name(pos - SPAWN_POINT)
+	print("[Goblin] belirdi (%s)" % dir)
+	Network.broadcast_system("Bir Hazine Goblini kampın %s tarafında belirdi! Kaçmadan yakala." % dir)
+
+
+func _direction_name(v: Vector2) -> String:
+	var names := ["doğu", "güneydoğu", "güney", "güneybatı", "batı", "kuzeybatı", "kuzey", "kuzeydoğu"]
+	return names[int(round(fposmod(v.angle(), TAU) / (TAU / 8.0))) % 8]
 
 
 func _players_in(zone: String) -> int:
@@ -465,6 +527,7 @@ func _store_player(p) -> void:
 		"inv": p.inv, "weapon": p.weapon, "armor": p.armor,
 		"quest": {"kind": p.quest_kind, "have": p.quest_have, "need": p.quest_need} if p.quest_kind != "" else {},
 		"pvp_kills": p.pvp_kills, "kills": p.kills,
+		"ach": p.achievements, "title": p.title_id, "visited": p.visited, "quests_done": p.quests_done,
 	})
 
 

@@ -6,6 +6,8 @@
 # doğru şifreyle girince ilerlemenin ve çantanın hesaptan geldiği doğrulanır.
 # BotBir, BotWeb'i gruba çağırır (WebSocket botu kabul eder) ve grup sohbetine yazar; botlar
 # sıralama tablosunu ister. Sunucuda gün 40 sn sürer, gece/gündüz duyurusu da denetlenir.
+# BotBir marketten sonra Demirci'de kuşandığı eşyayı güçlendirir; ilk başarımında /unvan ile unvanını
+# seçer (kayıttan geri gelir). Hazine Goblini 12 sn'de bir çayırda belirir.
 D="$(dirname "$(readlink -f "$0")")"
 G="flatpak run org.godotengine.Godot --headless --path $D"
 PORT=7826
@@ -15,7 +17,7 @@ KAYIT_DOSYA="$HOME/.var/app/org.godotengine.Godot/data/godot/app_userdata/Kadim 
 TMP="$(mktemp -d)"
 trap 'pkill -f "^/app/bin/godot-bin.*--port=$PORT"; pkill -f "^/app/bin/godot-bin.*127.0.0.1:$WS_PORT"; rm -rf "$TMP"; rm -f "$KAYIT_DOSYA"' EXIT
 
-timeout 125 $G -- --server --port=$PORT --kayit=user://test_kayit_$PORT.json --test-modu --boss-sure=8 --bolge-boss-sure=10 --gun-suresi=40 --sure=84 > "$TMP/sunucu.log" 2>&1 &
+timeout 125 $G -- --server --port=$PORT --kayit=user://test_kayit_$PORT.json --test-modu --boss-sure=8 --bolge-boss-sure=10 --gun-suresi=40 --goblin-sure=12 --sure=84 > "$TMP/sunucu.log" 2>&1 &
 PS=$!
 sleep 3
 timeout 55 $G -- --join=127.0.0.1 --port=$PORT --bot --bot-davet=BotWeb --name=BotBir --key=${RUN}bir --sifre=gizli123 --sure=38 > "$TMP/bot1.log" 2>&1 &
@@ -73,14 +75,22 @@ kontrol "portal: Volkan'a geçildi (WebSocket botu)" "\[Bölge\] BotWeb → Kız
 kontrol "Mezarlık'ta canavar avlandı"  "\[Av\] .*(Unutulmuş Mezarlık)" "$TMP/sunucu.log"
 kontrol "Ejderha Volkan'da uyandı"     "\[Boss\] Ejderha" "$TMP/sunucu.log"
 kontrol "marketten eşya alındı"        "\[Market\] Bot.* aldı" "$TMP/sunucu.log"
+kontrol "Demirci'de eşya güçlendirildi" "\[Demirci\] BotBir: .* \(başarılı\|başarısız\)" "$TMP/sunucu.log"
+kontrol "başarım açıldı"               "\[Başarım\] Bot.*: Çaylak" "$TMP/sunucu.log"
+kontrol "başarım duyurusu istemciye ulaştı" "Başarım: Çaylak" "$TMP/bot1.log"
+kontrol "unvan /unvan ile seçildi"     "\[Unvan\] BotBir: Çaylak" "$TMP/sunucu.log"
+kontrol "Hazine Goblini belirdi"       "\[Goblin\] belirdi" "$TMP/sunucu.log"
+kontrol "goblin duyurusu istemciye ulaştı" "Hazine Goblini kampın" "$TMP/bot1.log"
 kontrol "ayrılma sunucuda görüldü"     "oyundan ayrıldı"       "$TMP/sunucu.log"
 kontrol "şifreli hesap oluşturuldu"     "\[Hesap\] BotBir oluşturuldu" "$TMP/sunucu.log"
 kontrol "yanlış şifre reddedildi"      "\[Hesap\] Giriş reddedildi: Şifre yanlış" "$TMP/bot1c.log"
 kontrol "hesaplı isim şifresiz alınamadı" "\[Hesap\] Giriş reddedildi: .*şifreli bir hesap" "$TMP/bot1d.log"
 kontrol "başka cihazdan şifreyle girildi" "\[Hesap\] BotBir giriş yaptı" "$TMP/sunucu.log"
 kontrol "ilerleme ve çanta kayıttan geri yüklendi" "\[Kayıt\] BotBir yüklendi: seviye .* eşya" "$TMP/sunucu.log"
+kontrol "başarım ve unvan kayıttan geri yüklendi" "\[Kayıt\] BotBir yüklendi: .*başarım [1-9].* unvan Çaylak" "$TMP/sunucu.log"
 grep -h "\[Kayıt\] BotBir yüklendi" "$TMP/sunucu.log" | sed 's/^/      /'
 grep -hc "\[Ganimet\]" "$TMP/sunucu.log" | sed 's/^/      ganimet sayısı: /'
+grep -h "\[Demirci\]\|\[Goblin\]" "$TMP/sunucu.log" | sed 's/^/      /'
 grep -h "\[Yetenek\]" "$TMP/sunucu.log" | sed 's/^\[Yetenek\] [^:]*: //' | sort | uniq -c | sed 's/^/      yetenek /'
 if grep -hE "SCRIPT ERROR|Parse Error|^ERROR" "$TMP"/*.log; then
 	echo "HATA  betik hatası var"

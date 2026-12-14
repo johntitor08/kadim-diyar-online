@@ -9,6 +9,8 @@ const Minimap := preload("res://scripts/minimap.gd")
 const Zones := preload("res://scripts/zones.gd")
 const PartyUI := preload("res://scripts/party_ui.gd")
 const LeaderboardUI := preload("res://scripts/leaderboard_ui.gd")
+const SmithUI := preload("res://scripts/smith_ui.gd")
+const AchievementsUI := preload("res://scripts/achievements_ui.gd")
 const UiIcons := preload("res://scripts/ui_icons.gd")
 
 @onready var stats_panel: Control = %StatsPanel
@@ -34,6 +36,9 @@ var _zone_label: Label
 var skill_bar: Control
 var party: PanelContainer
 var leaderboard: PanelContainer
+var smith: PanelContainer
+var achievements: PanelContainer
+var _smith_player = null
 var _quest_box: PanelContainer
 var _quest_label: Label
 var _quest_drop: Button
@@ -70,6 +75,11 @@ func _ready() -> void:
 	add_child(party.invite_box)
 	leaderboard = LeaderboardUI.new()
 	add_child(leaderboard)
+	smith = SmithUI.new()
+	smith.position = Vector2(12, 214)
+	add_child(smith)
+	achievements = AchievementsUI.new()
+	add_child(achievements)
 	# Sağ üst: bölge adı + mini harita; yardım metni sağ alta
 	var top_right: VBoxContainer = $TopRight
 	_zone_label = Label.new()
@@ -131,6 +141,8 @@ func _ready() -> void:
 		market.visible = false
 		world_map.visible = false
 		leaderboard.visible = false
+		smith.visible = false
+		achievements.visible = false
 		party.invite_box.visible = false)
 	Network.chat_received.connect(_on_chat)
 	chat_input.text_submitted.connect(_on_chat_submitted)
@@ -174,7 +186,8 @@ func _on_game_started() -> void:
 
 func _process(_delta: float) -> void:
 	if _help_label != null:
-		_help_label.visible = not (inventory.visible or market.visible or world_map.visible or leaderboard.visible)
+		_help_label.visible = not (inventory.visible or market.visible or world_map.visible or leaderboard.visible \
+			or smith.visible or achievements.visible)
 	if not visible:
 		return
 	var online: int = Network.online_count if Network.online_count >= 0 else get_tree().get_nodes_in_group("players").size()
@@ -190,9 +203,17 @@ func _process(_delta: float) -> void:
 	skill_bar.player = p
 	inventory.set_player(p)
 	market.set_player(p)
+	smith.set_player(p)
+	achievements.player = p
+	if p != _smith_player:
+		if _smith_player != null and is_instance_valid(_smith_player) and _smith_player.smith_requested.is_connected(_open_smith):
+			_smith_player.smith_requested.disconnect(_open_smith)
+		_smith_player = p
+		if p != null:
+			p.smith_requested.connect(_open_smith)
 	minimap.player = p
 	party.player = p
-	party.blocked = market.visible
+	party.blocked = market.visible or smith.visible
 	leaderboard.player = p
 	world_map.player = p
 	minimap.visible = p != null
@@ -243,6 +264,8 @@ func _update_hint(p) -> void:
 	var text := ""
 	if not p.dead and p.near_merchant():
 		text = "B: tüccar (iksir, silah, zırh)   •   I: eşya sat" if not market.visible else ""
+	elif not p.dead and p.near_smith():
+		text = "F: Demirci (silah ve zırhı güçlendir)" if not smith.visible else ""
 	elif not p.dead and p.near_oracle():
 		if p.quest_kind == "":
 			text = "F: Kâhin'den görev al"
@@ -276,7 +299,7 @@ var _help_open := false
 ## İlk açılışta tam yardım görünür; bir kez kapatılınca sonraki açılışlarda kapalı başlar.
 func _set_help(open: bool) -> void:
 	_help_open = open
-	_help_label.text = _help_full if open else "H: tuşlar   •   1–9: emoji   •   P: PvP   •   L: sıralama   •   /grup Ad"
+	_help_label.text = _help_full if open else "H: tuşlar   •   1–9: emoji   •   P: PvP   •   L: sıralama   •   K: başarımlar   •   /grup Ad"
 	# Kutu içeriğe göre sağ alttan büyüsün (yukarı ve sola).
 	_help_label.offset_left = _help_label.offset_right
 	_help_label.offset_top = _help_label.offset_bottom
@@ -306,6 +329,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("leaderboard"):
 		leaderboard.toggle()
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("achievements"):
+		achievements.toggle()
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("buy_potion"):
 		var p = get_tree().get_first_node_in_group("local_player")
 		if p != null and not p.dead:
@@ -319,12 +345,22 @@ func _unhandled_input(event: InputEvent) -> void:
 				p._say("Tüccar kampta (çayırın ortası)")
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_cancel") and (inventory.visible or market.visible or world_map.visible \
-			or leaderboard.visible):
+			or leaderboard.visible or smith.visible or achievements.visible):
 		inventory.visible = false
 		market.visible = false
 		world_map.visible = false
 		leaderboard.visible = false
+		smith.visible = false
+		achievements.visible = false
 		get_viewport().set_input_as_handled()
+
+
+func _open_smith() -> void:
+	if smith.visible:
+		smith.visible = false
+	else:
+		market.visible = false
+		smith.open()
 
 
 func _on_chat_gui_input(event: InputEvent) -> void:

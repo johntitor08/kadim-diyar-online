@@ -7,11 +7,15 @@ extends CharacterBody2D
 ## - İstekler (iksir, kuşan, sat, görev, yetenek) sahibinden gelir, sunucu doğrular.
 
 signal inventory_changed
+## Sahibinde: Demirci'nin yanında F'ye basıldı (HUD demirci penceresini açar).
+signal smith_requested
+signal achievements_changed
 
 const Look := preload("res://scripts/look.gd")
 const Items := preload("res://scripts/items.gd")
 const Quests := preload("res://scripts/quests.gd")
 const Zones := preload("res://scripts/zones.gd")
+const Achievements := preload("res://scripts/achievements.gd")
 
 const SPEED := 230.0
 const ATTACK_RANGE := 72.0
@@ -30,6 +34,7 @@ const POTION_HEAL := 0.4  # azami canın oranı
 const POTION_COOLDOWN := 6.0
 const MERCHANT_POS := Vector2(1775, 1480)
 const ORACLE_POS := Vector2(1425, 1480)
+const SMITH_POS := Vector2(1775, 1720)
 const MERCHANT_RANGE := 120.0
 
 const SKILL_ORDER := ["spin", "dash", "heal"]
@@ -68,6 +73,18 @@ var pvp_kills := 0  ## PvP galibiyeti (StatsSync, kayıtta saklanır)
 ## isimleri yeşil görünür. Gruplar sunucuda tutulur (network.gd).
 var party_id := 0
 var kills := 0  ## sunucu: avlanan canavar sayısı (kayıtta saklanır, sıralamada görünür)
+## Seçilen unvan (StatsSync; "" = yok). Adın üstünde altın renkle görünür.
+var title := ""
+## Sunucu: açılan başarımlar, seçili unvanın başarımı, ayak basılan bölgeler, biten görev sayısı.
+var achievements: Array = []
+var title_id := ""
+var visited: Array = []
+var quests_done := 0
+## Sahibinde: açılan başarımların kopyası (K penceresi).
+var client_achievements: Array = []
+var _server_upgrade_at := -10.0
+var _bot_smith_done := false
+var _bot_title_done := false
 ## Sıralama tablosu (sahibinde): {"level": [[ad, sv]...], "kills": [...], "pvp": [...]}
 signal leaderboard_changed
 var client_leaderboard := {}
@@ -292,6 +309,10 @@ func near_oracle() -> bool:
 	return position.distance_to(ORACLE_POS) < MERCHANT_RANGE
 
 
+func near_smith() -> bool:
+	return position.distance_to(SMITH_POS) < MERCHANT_RANGE
+
+
 func quest_done() -> bool:
 	return quest_kind != "" and quest_have >= quest_need
 
@@ -328,7 +349,12 @@ func _physics_process(delta: float) -> void:
 			print("[Senkron] %s hareket ederken görüldü" % player_name)
 	if multiplayer.is_server():
 		_server_regen(delta)
-		net_zone = Zones.zone_at(sync_pos)
+		var z := Zones.zone_at(sync_pos)
+		if z != net_zone or visited.is_empty():
+			net_zone = z
+			if not z in visited:
+				visited.append(z)
+				server_check_achievements()
 	if Network.pos_log and visible:
 		_log_pos(delta)
 
@@ -432,7 +458,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("use_potion"):
 		try_use_potion()
 	elif event.is_action_pressed("interact"):
-		try_quest()
+		try_interact()
 	elif event.is_action_pressed("skill_spin"):
 		try_skill("spin")
 	elif event.is_action_pressed("skill_dash"):
@@ -527,6 +553,14 @@ func try_buy_potion() -> void:
 		_buy_potion.rpc_id(1)
 
 
+## F: Demirci'nin yanındaysa demirci penceresi, değilse Kâhin.
+func try_interact() -> void:
+	if not dead and near_smith():
+		smith_requested.emit()
+	else:
+		try_quest()
+
+
 func try_quest() -> void:
 	if dead:
 		return
@@ -614,6 +648,13 @@ func _bot_think(delta: float) -> Vector2:
 			_bot_shopping = false
 		if _bot_shopping:
 			return _bot_walk_to(MERCHANT_POS, _bot_shop)
+		# Marketten sonra bir kez Demirci'ye uğrayıp kuşandığı eşyayı güçlendirir.
+		if _bot_market_done and not _bot_smith_done and Network.bot_zone == "":
+			var slot := "weapon" if not client_weapon.is_empty() else ("armor" if not client_armor.is_empty() else "")
+			if slot != "" and gold >= Items.upgrade_cost(client_weapon if slot == "weapon" else client_armor) + POTION_COST:
+				return _bot_walk_to(SMITH_POS, func() -> void:
+					_bot_smith_done = true
+					try_upgrade(slot))
 		if Network.bot_zone == "" and (quest_kind == "" or quest_done()):
 			return _bot_walk_to(ORACLE_POS, try_quest)
 	var best = null
@@ -875,6 +916,7 @@ func server_roll_loot(enemy_type: String) -> void:
 func _req_inventory() -> void:
 	if multiplayer.is_server():
 		_send_inventory()
+		_send_achievements("")
 
 
 @rpc("authority", "call_local", "reliable")
@@ -1078,9 +1120,170 @@ func _leaderboard_sync(data: Dictionary) -> void:
 	leaderboard_changed.emit()
 
 
+# --- Demirci ---
+
+func try_upgrade(slot: String) -> void:
+	if dead:
+		return
+	if not near_smith():
+		_say("Demirci kampın güneydoğusunda")
+		return
+	var item: Dictionary = client_weapon if slot == "weapon" else client_armor
+	if item.is_empty():
+		_say("Önce bir eşya kuşan")
+	elif Items.plus_of(item) >= Items.MAX_PLUS:
+		_say("Bu eşya en üst kademede")
+	elif gold < Items.upgrade_cost(item):
+		_say("Altın yetmiyor", Color(1, 0.5, 0.4))
+	else:
+		_req_upgrade.rpc_id(1, slot)
+
+
+## Kuşanılan silahı ya da zırhı bir kademe güçlendirir. Başarısız denemede yalnızca altın gider.
+@rpc("authority", "call_local", "reliable")
+func _req_upgrade(slot: String) -> void:
+	if not multiplayer.is_server() or dead or not _server_near(SMITH_POS):
+		return
+	if slot != "weapon" and slot != "armor":
+		return
+	var now := Time.get_ticks_msec() * 0.001
+	if now - _server_upgrade_at < 0.35:
+		return
+	var item: Dictionary = weapon if slot == "weapon" else armor
+	if item.is_empty() or Items.plus_of(item) >= Items.MAX_PLUS:
+		return
+	var cost := Items.upgrade_cost(item)
+	if gold < cost:
+		return
+	_server_upgrade_at = now
+	gold -= cost
+	var ok := randf() < Items.upgrade_chance(item)
+	if ok:
+		item.plus = Items.plus_of(item) + 1
+		item.power = Items.power_of(item.slot, int(item.rarity), int(item.ilvl), int(item.plus))
+		var full := hp >= max_hp
+		_recalc_stats()
+		if full:
+			hp = max_hp
+		if item.plus >= 6:
+			Network.broadcast_system("%s, Demirci'de %s dövdü!" % [player_name, Items.display_name(item)])
+		if item.plus >= 5:
+			server_unlock("demirci")
+		if item.plus >= Items.MAX_PLUS:
+			server_unlock("kusursuz")
+	print("[Demirci] %s: %s %s (%d altın)" % [player_name, Items.display_name(item), "başarılı" if ok else "başarısız", cost])
+	_send_inventory()
+	if peer_id == multiplayer.get_unique_id():
+		_upgrade_fx(ok, Items.plus_of(item))
+	elif Network.player_names.has(peer_id):
+		_upgrade_fx.rpc_id(peer_id, ok, Items.plus_of(item))
+
+
+@rpc("any_peer", "reliable")
+func _upgrade_fx(ok: bool, plus: int) -> void:
+	if multiplayer.get_remote_sender_id() > 1:
+		return
+	if ok:
+		FX.floating_text(global_position + Vector2(0, -34), "+%d!" % plus, Color(1.0, 0.8, 0.3), 20)
+		FX.poof(global_position + Vector2(0, -20), Color(1.0, 0.75, 0.3))
+		SFX.play("levelup", null, -6.0)
+	else:
+		FX.floating_text(global_position + Vector2(0, -34), "Tutmadı...", Color(0.75, 0.75, 0.8), 16)
+		SFX.play("hit", null, -4.0)
+
+
+# --- Başarımlar ve unvan ---
+
+## Sunucu: sayaçlara bağlı başarımları denetler. silent: kayıttan yüklerken mesaj gönderme.
+func server_check_achievements(silent := false) -> void:
+	if not multiplayer.is_server():
+		return
+	var want := []
+	if kills >= 1:
+		want.append("ilk_kan")
+	if kills >= 100:
+		want.append("avci")
+	if kills >= 1000:
+		want.append("kiyici")
+	if level >= 10:
+		want.append("seviye10")
+	if level >= 25:
+		want.append("seviye25")
+	if visited.size() >= Zones.ORDER.size():
+		want.append("gezgin")
+	if quests_done >= 10:
+		want.append("kahin")
+	if pvp_kills >= 10:
+		want.append("duellocu")
+	for id in want:
+		server_unlock(id, silent)
+
+
+func server_unlock(id: String, silent := false) -> void:
+	if not multiplayer.is_server() or not Achievements.LIST.has(id) or id in achievements:
+		return
+	achievements.append(id)
+	var row: Array = Achievements.LIST[id]
+	print("[Başarım] %s: %s" % [player_name, row[0]])
+	if silent:
+		return
+	Network.send_private(peer_id, "Başarım: %s (%s) Unvan olarak seçebilirsin (K)." % [row[0], row[1]])
+	if row[2]:
+		Network.broadcast_system("%s \"%s\" unvanını kazandı!" % [player_name, row[0]])
+	_send_achievements(id)
+
+
+## Sunucu: unvanı seçer (id "" = unvanı kaldır). Başarım açık değilse false.
+func server_set_title(id: String) -> bool:
+	if id != "" and not id in achievements:
+		return false
+	title_id = id
+	title = Achievements.title_of(id)
+	print("[Unvan] %s: %s" % [player_name, title if title != "" else "(yok)"])
+	return true
+
+
+func try_set_title(id: String) -> void:
+	_req_title.rpc_id(1, id)
+
+
+@rpc("authority", "call_local", "reliable")
+func _req_title(id: String) -> void:
+	if multiplayer.is_server():
+		server_set_title(id)
+
+
+func _send_achievements(new_id: String) -> void:
+	if not multiplayer.is_server():
+		return
+	if peer_id == multiplayer.get_unique_id():
+		_ach_sync(achievements, new_id)
+	elif Network.player_names.has(peer_id):
+		_ach_sync.rpc_id(peer_id, achievements, new_id)
+
+
+@rpc("any_peer", "reliable")
+func _ach_sync(list: Array, new_id: String) -> void:
+	if multiplayer.get_remote_sender_id() > 1:
+		return
+	client_achievements = Achievements.sanitize(list)
+	if new_id != "" and Achievements.LIST.has(new_id):
+		FX.floating_text(global_position + Vector2(0, -50), "Başarım: " + Achievements.title_of(new_id),
+			Color(1.0, 0.85, 0.35), 18)
+		SFX.play("quest")
+		if Network.bot_mode and not _bot_title_done:
+			_bot_title_done = true
+			Network.send_chat("/unvan " + Achievements.title_of(new_id))
+	achievements_changed.emit()
+
+
 # --- Görevler (sunucu) ---
 
 func server_on_kill(enemy_type: String) -> void:
+	kills += 1
+	if Achievements.BY_KILL.has(enemy_type):
+		server_unlock(Achievements.BY_KILL[enemy_type])
+	server_check_achievements()
 	if quest_kind != enemy_type or quest_have >= quest_need:
 		return
 	quest_have += 1
@@ -1113,6 +1316,8 @@ func _req_quest() -> void:
 		var rarity := randi_range(row[3], row[4])
 		server_give_item(Items.random_item(rarity, clampi(level, 1, 15)), "görev ödülü")
 		print("[Görev] %s tamamladı: %s" % [player_name, Quests.NAMES[kind]])
+		quests_done += 1
+		server_check_achievements()
 		Network.broadcast_system("%s, Kâhin'in görevini tamamladı." % player_name)
 		_send_quest_fx(true)
 
@@ -1167,6 +1372,7 @@ func server_take_damage(amount: int, attacker = null) -> void:
 		if attacker != null and is_instance_valid(attacker):
 			attacker.pvp_kills += 1
 			print("[PvP] %s yendi: %s (galibiyet %d)" % [attacker.player_name, player_name, attacker.pvp_kills])
+			attacker.server_check_achievements()
 			Network.broadcast_system("%s, PvP'de %s karşısında yenik düştü!" % [player_name, attacker.player_name])
 		else:
 			Network.broadcast_system("%s yenik düştü!" % player_name)
@@ -1185,6 +1391,7 @@ func server_add_xp(amount: int) -> void:
 		for id in SKILL_ORDER:
 			if int(SKILLS[id].level) == level:
 				Network.send_private(peer_id, "Yeni yetenek: %s (%s)" % [SKILLS[id].name, SKILLS[id].key])
+		server_check_achievements()
 
 
 func _server_regen(delta: float) -> void:
@@ -1395,5 +1602,10 @@ func _draw() -> void:
 	var ratio := float(hp) / float(max(max_hp, 1))
 	draw_rect(Rect2(-19, -62, 38, 6), Color(0, 0, 0, 0.6))
 	draw_rect(Rect2(-18, -61, 36.0 * ratio, 4), Color(0.85, 0.2, 0.2).lerp(Color(0.3, 0.9, 0.35), ratio))
+	if title != "":
+		var font := ThemeDB.fallback_font
+		var t := "« %s »" % title
+		draw_string_outline(font, Vector2(-90, -92), t, HORIZONTAL_ALIGNMENT_CENTER, 180, 11, 3, Color(0, 0, 0, 0.85))
+		draw_string(font, Vector2(-90, -92), t, HORIZONTAL_ALIGNMENT_CENTER, 180, 11, Color(1.0, 0.82, 0.35))
 	if _emote_t > 0.0 and _emote >= 0:
 		_draw_emote()

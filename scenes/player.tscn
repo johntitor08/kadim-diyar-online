@@ -65,6 +65,9 @@ properties/15/replication_mode = 2
 properties/16/path = NodePath(".:party_id")
 properties/16/spawn = true
 properties/16/replication_mode = 2
+properties/17/path = NodePath(".:title")
+properties/17/spawn = true
+properties/17/replication_mode = 2
 
 [node name="Player" type="CharacterBody2D"]
 collision_layer = 2

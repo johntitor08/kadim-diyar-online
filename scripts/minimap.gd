@@ -87,6 +87,7 @@ func _draw_zone(zone: String, area: Rect2, detailed: bool) -> void:
 	if zone == "meadow":
 		_icon(to_map.call(Player.MERCHANT_POS), Color(1.0, 0.85, 0.3), 3.5)
 		_icon(to_map.call(Player.ORACLE_POS), Color(0.6, 0.75, 1.0), 3.5)
+		_icon(to_map.call(Player.SMITH_POS), Color(1.0, 0.55, 0.25), 3.5)
 	# Portallar
 	for portal in Zones.PORTALS:
 		if Zones.zone_at(portal.pos) == zone:
@@ -98,7 +99,11 @@ func _draw_zone(zone: String, area: Rect2, detailed: bool) -> void:
 		if e.zone != zone:
 			continue
 		var ep: Vector2 = to_map.call(e.position)
-		if e.is_in_group("boss") or e.is_in_group("zone_boss"):
+		if e.is_in_group("goblin"):
+			var glow := 4.5 + sin(_t * 8.0) * 1.2
+			draw_circle(ep, glow + 1.5, Color.BLACK)
+			draw_circle(ep, glow, Color(1.0, 0.85, 0.25))
+		elif e.is_in_group("boss") or e.is_in_group("zone_boss"):
 			var pulse := 5.0 + sin(_t * 5.0) * 1.5
 			draw_circle(ep, pulse + 1.5, Color.BLACK)
 			draw_circle(ep, pulse, Color(0.85, 0.2, 0.9))

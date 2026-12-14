@@ -2,7 +2,9 @@
 # Botlar görev alır, ganimet toplar, eşya kuşanır, yetenek kullanır, emoji atar; BotIki ile BotDuello
 # Mezarlık'ta PvP'de dövüşür. BotBir şifreli hesap açar; yanlış şifre ve şifresiz giriş reddedilir,
 # başka cihaz anahtarıyla doğru şifreyle girince ilerleme hesaptan gelir. BotBir, BotWeb'i gruba
-# çağırır ve grup sohbetine yazar; botlar sıralamayı ister; gün 40 sn sürer. test.sh'nin karşılığıdır.
+# çağırır ve grup sohbetine yazar; botlar sıralamayı ister; gün 40 sn sürer. BotBir Demirci'de eşya
+# güçlendirir ve ilk başarımının unvanını /unvan ile seçer; Hazine Goblini 12 sn'de bir belirir.
+# test.sh'nin karşılığıdır.
 # Kullanım: .\test.ps1   (~100 sn; başarıda 0, başarısızlıkta 1 ile çıkar)
 . "$PSScriptRoot\tools\godot.ps1"
 $ErrorActionPreference = 'Stop'
@@ -51,7 +53,7 @@ function Read-Log([string]$ad) {
 $FAIL = 0
 try {
 	$ps = Start-Godot 'sunucu' @('--server', "--port=$PORT", "--kayit=user://test_kayit_$PORT.json", '--test-modu',
-		'--boss-sure=8', '--bolge-boss-sure=10', '--gun-suresi=40', '--sure=84')
+		'--boss-sure=8', '--bolge-boss-sure=10', '--gun-suresi=40', '--goblin-sure=12', '--sure=84')
 	Start-Sleep -Seconds 3
 	$p1 = Start-Godot 'bot1' @('--join=127.0.0.1', "--port=$PORT", '--bot', '--bot-davet=BotWeb', '--name=BotBir', "--key=${RUN}bir", '--sifre=gizli123', '--sure=38')
 	$p2 = Start-Godot 'bot2' @('--join=127.0.0.1', "--port=$PORT", '--bot', '--bot-bolge=graveyard', '--bot-pvp', '--name=BotIki', "--key=${RUN}iki", '--sure=38')
@@ -110,16 +112,24 @@ try {
 	Test-Kontrol "Mezarlık'ta canavar avlandı"  '\[Av\] .*\(Unutulmuş Mezarlık\)' 'sunucu'
 	Test-Kontrol "Ejderha Volkan'da uyandı"     '\[Boss\] Ejderha' 'sunucu'
 	Test-Kontrol 'marketten eşya alındı'        '\[Market\] Bot.* aldı' 'sunucu'
+	Test-Kontrol "Demirci'de eşya güçlendirildi" '\[Demirci\] BotBir: .* (başarılı|başarısız)' 'sunucu'
+	Test-Kontrol 'başarım açıldı'               '\[Başarım\] Bot.*: Çaylak' 'sunucu'
+	Test-Kontrol 'başarım duyurusu istemciye ulaştı' 'Başarım: Çaylak' 'bot1'
+	Test-Kontrol 'unvan /unvan ile seçildi'     '\[Unvan\] BotBir: Çaylak' 'sunucu'
+	Test-Kontrol 'Hazine Goblini belirdi'       '\[Goblin\] belirdi' 'sunucu'
+	Test-Kontrol 'goblin duyurusu istemciye ulaştı' 'Hazine Goblini kampın' 'bot1'
 	Test-Kontrol 'ayrılma sunucuda görüldü'     'oyundan ayrıldı' 'sunucu'
 	Test-Kontrol 'şifreli hesap oluşturuldu'     '\[Hesap\] BotBir oluşturuldu' 'sunucu'
 	Test-Kontrol 'yanlış şifre reddedildi'      '\[Hesap\] Giriş reddedildi: Şifre yanlış' 'bot1c'
 	Test-Kontrol 'hesaplı isim şifresiz alınamadı' '\[Hesap\] Giriş reddedildi: .*şifreli bir hesap' 'bot1d'
 	Test-Kontrol 'başka cihazdan şifreyle girildi' '\[Hesap\] BotBir giriş yaptı' 'sunucu'
 	Test-Kontrol 'ilerleme ve çanta kayıttan geri yüklendi' '\[Kayıt\] BotBir yüklendi: seviye .* eşya' 'sunucu'
+	Test-Kontrol 'başarım ve unvan kayıttan geri yüklendi' '\[Kayıt\] BotBir yüklendi: .*başarım [1-9].* unvan Çaylak' 'sunucu'
 
 	$satirlar = $log['sunucu'] -split "\r?\n"
 	$satirlar | Where-Object { $_ -match '\[Kayıt\] BotBir yüklendi' } | ForEach-Object { "      $_" }
 	"      ganimet sayısı: $(@($satirlar | Where-Object { $_ -match '\[Ganimet\]' }).Count)"
+	$satirlar | Where-Object { $_ -match '\[Demirci\]|\[Goblin\]' } | ForEach-Object { "      $_" }
 	$satirlar | Where-Object { $_ -match '^\[Yetenek\]' } | ForEach-Object { $_ -replace '^\[Yetenek\] [^:]*: ', '' } |
 		Group-Object | Sort-Object Name | ForEach-Object { '      yetenek {0,4} {1}' -f $_.Count, $_.Name }
 

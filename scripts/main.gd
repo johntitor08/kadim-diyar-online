@@ -65,6 +65,8 @@ func _ready() -> void:
 			Network.bot_pvp = true
 		elif a.begins_with("--bot-bolge="):
 			Network.bot_zone = a.get_slice("=", 1)
+		elif a.begins_with("--goblin-sure="):
+			Network.goblin_interval = maxf(a.get_slice("=", 1).to_float(), 5.0)
 		elif a.begins_with("--boss-sure="):
 			Network.boss_interval = maxf(a.get_slice("=", 1).to_float(), 5.0)
 		elif a.begins_with("--sure="):
@@ -129,6 +131,28 @@ func _foto() -> void:
 	await _shot("foto_2_market")
 	$HUD.market.visible = false
 	$HUD.inventory.visible = false
+	# Demirci (+4 kılıç), yakında bir Hazine Goblini ve oyuncunun unvanı
+	me.weapon["plus"] = 4
+	me.weapon["power"] = Items.power_of("weapon", int(me.weapon.rarity), int(me.weapon.ilvl), 4)
+	me._recalc_stats()
+	me.hp = me.max_hp
+	me._send_inventory()
+	me.achievements = ["ilk_kan", "avci", "seviye10", "gezgin", "kahin", "dev", "goblin"]
+	me.server_set_title("goblin")
+	me._send_achievements("")
+	me.position = me.SMITH_POS + Vector2(-40, 75)
+	var gob: Node = world.enemy_spawner.spawn({"name": "FotoGoblin", "type": "goblin", "pos": me.position + Vector2(300, -40)})
+	gob.set_physics_process(false)  # kaçmasın, karede kalsın
+	await get_tree().create_timer(0.3).timeout
+	$HUD._open_smith()
+	await get_tree().create_timer(1.0).timeout
+	await _shot("foto_11_demirci")
+	$HUD.smith.visible = false
+	gob.queue_free()
+	$HUD.achievements.toggle()
+	await get_tree().create_timer(0.5).timeout
+	await _shot("foto_12_basarimlar")
+	$HUD.achievements.visible = false
 	# Bölgeler: oyuncuyu ışınla, yanına bölgenin canavarlarını koy
 	var scenes := [
 		["foto_3_mezarlik", Vector2(4980, 1200), [["zombie", Vector2(170, -70)], ["skeleton", Vector2(240, 90)], ["ghost", Vector2(90, 130)]]],

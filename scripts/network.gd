@@ -12,8 +12,8 @@ signal chat_received(sender: String, text: String, is_system: bool)
 signal party_invited(from_name: String)
 
 ## Protokol sürümü: RPC imzaları ya da senkronlanan alanlar değişince artır.
-const VERSION := 9          # ağ protokolü (uyumsuz istemci reddedilir)
-const GAME_VERSION := "1.6.0"
+const VERSION := 10         # ağ protokolü (uyumsuz istemci reddedilir)
+const GAME_VERSION := "1.7.0"
 const DEFAULT_PORT := 7820  # 7777 bu makinede MyCity sunucusunda
 const WS_PORT_OFFSET := 1   # tarayıcılar için WebSocket portu: DEFAULT_PORT + 1
 const MAX_PLAYERS := 16
@@ -23,6 +23,7 @@ const WEB_AUTO_ADDRESS := "Otomatik"
 const IDENTITY_PATH := "user://kimlik.cfg"
 const DualPeer := preload("res://scripts/dual_peer.gd")
 const Look := preload("res://scripts/look.gd")
+const Achievements := preload("res://scripts/achievements.gd")
 const AUTH_ROUNDS := 2000         # sunucudaki şifre özeti tur sayısı
 const AUTH_MAX_FAILS := 5         # bu kadar yanlış denemeden sonra ...
 const AUTH_LOCK_SECONDS := 30.0   # ... hesap bu kadar saniye kilitlenir
@@ -35,7 +36,7 @@ const ENET_COMPRESSION := ENetConnection.COMPRESS_RANGE_CODER
 const PARTY_MAX := 4
 const PARTY_INVITE_TIME := 60.0
 const PARTY_PREFIX := "[Grup] "   # grup sohbeti göndereninin önüne eklenir (arayüz yeşil gösterir)
-const COMMAND_HELP := "Komutlar: /grup Ad (gruba çağır) • /kabul • /red • /ayril (gruptan çık) • /g mesaj (grup sohbeti)"
+const COMMAND_HELP := "Komutlar: /grup Ad (gruba çağır) • /kabul • /red • /ayril (gruptan çık) • /g mesaj (grup sohbeti) • /unvan Ad (unvan seç; boş: kaldır)"
 
 var player_names: Dictionary = {}  # peer_id -> isim (yalnızca sunucuda dolu)
 var player_keys: Dictionary = {}   # peer_id -> kayıt anahtarı (yalnızca sunucuda dolu)
@@ -60,6 +61,7 @@ var key_from_cli := false  # --key= ile verildiyse diske yazılmaz
 var save_path := "user://kayit.json"
 var boss_interval := 240.0
 var zone_boss_interval := 180.0  # Ejderha / Kraken: bölgede oyuncu varken bu kadar saniyede bir
+var goblin_interval := 480.0     # Hazine Goblini: çayırda oyuncu varken bu kadar saniyede bir
 var pos_log := false   # --konum-log: oyuncu konumlarını zaman damgasıyla yazar (senkron ölçümü)
 ## Gün/gece: oyun içi bir gün bu kadar saniye sürer; saat sunucunun saatinden hesaplanır.
 var day_length := 720.0
@@ -573,10 +575,39 @@ func _server_command(id: int, text: String) -> void:
 			_party_leave(id, true)
 		"g", "p":
 			_party_say(id, arg)
+		"unvan", "title":
+			_title_command(id, arg)
 		"yardim", "yardım", "help", "komutlar":
 			send_private(id, COMMAND_HELP)
 		_:
 			send_private(id, "Bilinmeyen komut: /%s  (%s)" % [cmd, COMMAND_HELP])
+
+
+## /unvan Ad: açılmış bir başarımın unvanını seçer; /unvan yalnız başına açık unvanları listeler,
+## /unvan yok ya da /unvan - unvanı kaldırır.
+func _title_command(id: int, arg: String) -> void:
+	var p := player_node(id)
+	if p == null:
+		return
+	if arg == "":
+		var names := PackedStringArray()
+		for a in Achievements.ORDER:
+			if a in p.achievements:
+				names.append(Achievements.title_of(a))
+		send_private(id, ("Unvanların: %s. Seçmek için /unvan Ad (ya da K penceresi)." % ", ".join(names)) if not names.is_empty()
+			else "Henüz unvanın yok: başarımları K penceresinde görebilirsin.")
+		return
+	if arg.to_lower() in ["yok", "-", "kaldır", "kaldir"]:
+		p.server_set_title("")
+		send_private(id, "Unvan kaldırıldı.")
+		return
+	var aid := Achievements.id_by_title(arg)
+	if aid == "":
+		send_private(id, "Böyle bir unvan yok: %s" % arg)
+	elif not p.server_set_title(aid):
+		send_private(id, "Bu unvan henüz açılmadı: %s (%s)" % [Achievements.title_of(aid), Achievements.LIST[aid][1]])
+	else:
+		send_private(id, "Unvanın: %s" % Achievements.title_of(aid))
 
 
 func player_node(id: int) -> Node:

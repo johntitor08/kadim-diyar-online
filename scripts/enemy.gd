@@ -6,6 +6,7 @@ extends CharacterBody2D
 const Zones := preload("res://scripts/zones.gd")
 const Monsters := preload("res://scripts/monsters.gd")
 const Rendered := preload("res://scripts/blender_monsters.gd")
+const Items := preload("res://scripts/items.gd")
 
 const TYPES := {
 	"slime": {"name": "Balçık", "hp": 40, "damage": 6, "speed": 75.0, "xp": 12, "gold": 5,
@@ -46,6 +47,9 @@ const TYPES := {
 	"pirate": {"name": "Korsan", "hp": 240, "damage": 26, "speed": 120.0, "xp": 120, "gold": 60,
 		"radius": 15.0, "color": Color(0.35, 0.25, 0.45), "aggro": 320.0, "land": true,
 		"ranged": 240.0, "proj": Color(0.25, 0.25, 0.28), "shot_cd": 2.2},
+	# Dünya olayı: çayırda arada bir belirir, oyuncudan kaçar, saldırmaz; GOBLIN_LIFE sn sonra kaybolur.
+	"goblin": {"name": "Hazine Goblini", "hp": 520, "damage": 0, "speed": 190.0, "xp": 150, "gold": 80,
+		"radius": 15.0, "color": Color(1.0, 0.82, 0.25), "aggro": 360.0, "flee": true},
 	"kraken": {"name": "Kraken", "hp": 4200, "damage": 50, "speed": 90.0, "xp": 1700, "gold": 1000,
 		"radius": 44.0, "color": Color(0.45, 0.2, 0.5), "aggro": 420.0, "phase": true, "sea": true, "boss": true},
 }
@@ -56,6 +60,7 @@ const BREATH_DAMAGE := 60
 const BOSS_SLAM_RANGE := 95.0
 const LEASH_DISTANCE := 900.0
 const ATTACK_COOLDOWN := 1.0
+const GOBLIN_LIFE := 60.0
 
 # Senkronlanan değerler (EnemySync)
 var hp := 40: set = _set_hp
@@ -86,6 +91,9 @@ var _shot_cd := 0.0
 var _breath_cd := 2.0
 var _breath_time := 0.0
 var _breath_dir := Vector2.RIGHT
+var _life := 0.0
+var _flee_dir := Vector2.ZERO
+var _flee_turn := 0.0
 
 
 ## Spawn fonksiyonu tarafından tüm peer'larda aynı verilerle çağrılır.
@@ -108,6 +116,9 @@ func _ready() -> void:
 	if enemy_type == "boss":
 		add_to_group("boss")
 		SFX.play("boss")
+	elif enemy_type == "goblin":
+		add_to_group("goblin")
+		SFX.play("coin", position)
 	elif _data.get("boss", false):
 		add_to_group("zone_boss")
 		SFX.play("boss")
@@ -155,6 +166,9 @@ func _physics_process(delta: float) -> void:
 # --- Sunucu yapay zekası ---
 
 func _server_ai(delta: float) -> void:
+	if _data.get("flee", false):
+		_server_flee(delta)
+		return
 	_attack_cd -= delta
 	_shot_cd -= delta
 	_breath_cd -= delta
@@ -210,6 +224,57 @@ func _server_ai(delta: float) -> void:
 	move_and_slide()
 	if get_slide_collision_count() > 0 and move.length() > 0.5 and _avoid_time <= 0.0:
 		_avoid_time = 0.4
+		_avoid_dir = move.orthogonal() * (1.0 if randf() < 0.5 else -1.0)
+
+
+## Hazine Goblini: en yakın oyuncudan uzağa koşar (yön ara ara biraz sapar), engelde yan kayar,
+## haritanın kenarından içeri döner. Ömrü dolunca kaçıp gider.
+func _server_flee(delta: float) -> void:
+	_life += delta
+	if _life >= GOBLIN_LIFE:
+		print("[Goblin] kaçtı")
+		Network.broadcast_system("Hazine Goblini altınlarıyla birlikte kaçıp gitti!")
+		FX.broadcast_poof(position, _data.color)
+		queue_free()
+		return
+	var near = null
+	var best := float(_data.aggro)
+	for p in get_tree().get_nodes_in_group("players"):
+		if p.dead:
+			continue
+		var d: float = p.sync_pos.distance_to(position)
+		if d < best:
+			best = d
+			near = p
+	angry = near != null
+	var move := Vector2.ZERO
+	if near != null:
+		_flee_turn -= delta
+		if _flee_turn <= 0.0:
+			_flee_turn = randf_range(0.6, 1.2)
+			_flee_dir = Vector2.from_angle(randf_range(-0.7, 0.7))
+		var away: Vector2 = (position - near.sync_pos).normalized()
+		move = away.rotated(_flee_dir.angle())
+		# Kenara sıkışmasın: haritanın iç kısmına doğru çek
+		var center := Zones.ZONES[zone].rect.get_center() as Vector2
+		var r: Rect2 = Zones.ZONES[zone].rect.grow(-220.0)
+		if not r.has_point(position):
+			move = (move + (center - position).normalized() * 1.4).normalized()
+	else:
+		_wander_wait -= delta
+		if _wander_wait <= 0.0:
+			_wander_target = position + Vector2(randf_range(-160, 160), randf_range(-160, 160))
+			_wander_wait = randf_range(1.5, 3.0)
+		var to := _wander_target - position
+		if to.length() > 8.0:
+			move = to.normalized() * 0.5
+	if _avoid_time > 0.0:
+		_avoid_time -= delta
+		move = (move + _avoid_dir).normalized() * move.length()
+	velocity = move * float(_data.speed)
+	move_and_slide()
+	if get_slide_collision_count() > 0 and move.length() > 0.5 and _avoid_time <= 0.0:
+		_avoid_time = 0.35
 		_avoid_dir = move.orthogonal() * (1.0 if randf() < 0.5 else -1.0)
 
 
@@ -319,9 +384,15 @@ func _server_die() -> void:
 		p.server_add_gold(int(_data.gold * randf_range(0.8, 1.2)))
 		p.server_on_kill(enemy_type)
 		p.server_roll_loot(enemy_type)
-		p.kills += 1
+		if enemy_type == "goblin":
+			# Hazine: seviyeye göre altın ve kesin bir Nadir (bazen Efsanevi) eşya
+			p.server_add_gold(120 + 12 * p.level)
+			p.server_give_item(Items.random_item(2 if randf() < 0.2 else 1, clampi(p.level, 1, 30)), "Hazine Goblini")
 		slayers.append(p.player_name)
-	if enemy_type == "boss" or _data.get("boss", false):
+	if enemy_type == "goblin":
+		print("[Goblin] yakalandı: %s" % ", ".join(slayers))
+		Network.broadcast_system("Hazine Goblini yakalandı! Altınlar paylaşıldı: %s" % ", ".join(slayers))
+	elif enemy_type == "boss" or _data.get("boss", false):
 		Network.broadcast_system("%s yenildi! Kahramanlar: %s" % [_data.name, ", ".join(slayers) if not slayers.is_empty() else "kimse"])
 	if zone != "meadow" or _data.get("boss", false):
 		print("[Av] %s: %s (%s)" % [", ".join(slayers), _data.name, Zones.ZONES[zone].name])
@@ -386,6 +457,8 @@ func _draw_monster(off: Vector2, r: float) -> void:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	elif enemy_type == "lava_slime":
 		draw_circle(off + Vector2(0, -r * 0.8), r * 1.6, Color(1.0, 0.45, 0.1, 0.15 + 0.05 * sin(_anim * 4.0)))
+	elif enemy_type == "goblin":
+		_draw_goblin_sack(off, r)
 	Monsters.draw(self, enemy_type, off, r, {
 		"anim": _anim, "moving": _moving, "lunge": lunge, "face_x": _face_x,
 		"flash": _flash, "angry": angry,
@@ -394,6 +467,24 @@ func _draw_monster(off: Vector2, r: float) -> void:
 		var orb := off + Monsters.hand_pos(enemy_type, r, _face_x)
 		draw_circle(orb, 6.0 + sin(_anim * 9.0), Color(1.0, 0.55, 0.1, 0.9))
 		draw_circle(orb, 3.0, Color(1.0, 0.9, 0.5))
+
+
+## Hazine Goblini: sırtında altın çuvalı, çevresinde parıltılar, yere düşen altınlar.
+func _draw_goblin_sack(off: Vector2, r: float) -> void:
+	draw_circle(off + Vector2(0, -r * 1.2), r * 2.2, Color(1.0, 0.85, 0.3, 0.12 + 0.05 * sin(_anim * 5.0)))
+	var sack := off + Vector2(-_face_x * r * 0.9, -r * 2.0 + sin(_anim * 9.0) * (2.0 if _moving else 0.5))
+	draw_circle(sack, r * 0.85, Color(0.55, 0.36, 0.18))
+	draw_circle(sack + Vector2(-r * 0.2, -r * 0.25), r * 0.5, Color(0.65, 0.45, 0.24))
+	draw_line(sack + Vector2(-r * 0.4, -r * 0.8), sack + Vector2(r * 0.4, -r * 0.8), Color(0.4, 0.25, 0.12), 3.0)
+	for i in 3:
+		draw_circle(sack + Vector2(-r * 0.3 + i * r * 0.3, -r * 0.95), 3.2, Color(1.0, 0.85, 0.25))
+	for i in 5:
+		var a := _anim * 2.4 + TAU * i / 5.0
+		var p := off + Vector2(cos(a) * r * 1.5, -r * 1.3 + sin(a * 1.3) * r * 1.1)
+		var tw := 0.5 + 0.5 * sin(_anim * 7.0 + i * 1.7)
+		var col := Color(1.0, 0.92, 0.5, 0.85 * tw)
+		draw_line(p + Vector2(-3.5, 0), p + Vector2(3.5, 0), col, 1.5)
+		draw_line(p + Vector2(0, -3.5), p + Vector2(0, 3.5), col, 1.5)
 
 
 ## Blender'da render edilen canavarlar (blender_monsters.gd); krakenin su halkaları ve

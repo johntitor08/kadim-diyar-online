@@ -11,12 +11,12 @@ Godot 4.6 ile yapılmış, 2D yukarıdan bakışlı çok oyunculu aksiyon RPG.
 - **Fare**: nişan, **Sol tık / Boşluk**: kılıç saldırısı
 - **E / Shift / R**: yetenekler (Kasırga, Atılma, Şifa)
 - **Q**: iksir iç (azami canın %40'ı, 6 sn bekleme), **B**: kamptaki tüccardan iksir al (30 altın, en çok 5)
-- **I**: çanta, **F**: Kâhin'den görev al / teslim et, **N**: dünya haritası
+- **I**: çanta, **F**: Kâhin'den görev al / teslim et (Demirci'nin yanında: demirci penceresi), **N**: dünya haritası
 - **Enter**: sohbet (Esc: iptal), **M**: sesi aç/kapat
 - **1–9**: emoji (👋 😀 😂 😍 😢 😡 👍 🔥 🎉), karakterin üstünde balon olarak herkese görünür
-- **P**: PvP aç/kapa, **L**: sıralama tablosu, **H**: tuş yardımını aç/kapa
+- **P**: PvP aç/kapa, **L**: sıralama tablosu, **K**: başarımlar ve unvan, **H**: tuş yardımını aç/kapa
 - Sohbette **/grup Ad**: oyuncuyu gruba çağır, **/kabul** / **/red**, **/ayril**, **/g mesaj**: grup sohbeti,
-  **/yardim**: komut listesi
+  **/unvan Ad**: unvan seç (**/unvan** açık unvanları listeler, **/unvan yok** kaldırır), **/yardim**: komut listesi
 
 Kamptan uzaklaştıkça canavarlar güçlenir: Balçık → Kurt → Ork.
 Bir canavar öldüğünde 600 px yakınındaki herkes XP ve altın kazanır, yani grup halinde oynamak avantajlıdır.
@@ -36,6 +36,19 @@ Her seviyede +20 maks. can ve +4 hasar kazanılır. 5 saniye hasar almazsan can�
   Kuşanılan zırh ve kılıç karakterin üzerinde görünür (nadirliğe göre renk ve parıltı).
 - **Ekipman:** canavarlar kılıç ve zırh düşürür (Sıradan / Nadir / Efsanevi). Kılıç hasarı, zırh azami canı
   artırır. Çanta 12 eşya alır; dolarken düşen eşya kendiliğinden satılır. Eşyalar kamptaki tüccara satılır.
+- **Demirci:** kampın güneydoğusundaki Demirci'nin yanında **F**: kuşanılan kılıcı ve zırhı +1'den +7'ye kadar
+  güçlendirir; her kademe eşyanın gücünü %15 artırır ve adında görünür ("+3 Çelik Kılıç"). Bedel eşyanın
+  değeri ve kademesiyle artar; +3'ten sonra şans düşer (%90, %75, %60, %45, %30), tutmazsa yalnızca altın gider,
+  eşya bozulmaz. Güçlendirilmiş eşya tüccara daha pahalıya satılır; +6 ve +7 herkese duyurulur.
+- **Başarımlar ve unvanlar (K):** 14 başarım (ilk av, 100/1000 canavar, Sv 10/25, beş bölgeyi gezmek,
+  10 görev, Kadim Dev/Ejderha/Kraken'in yenildiği savaşta bulunmak, Hazine Goblini yakalamak, 10 PvP
+  galibiyeti, +5 ve +7 eşya). Açılan her başarımın adı unvan olarak seçilebilir; unvan herkese adın üstünde
+  altın renkle görünür. Büyük başarımlar sohbette duyurulur. Başarımlar ve seçili unvan kayıtta saklanır;
+  eski karakterlerin hak ettiği başarımlar ilk girişte kendiliğinden açılır.
+- **Hazine Goblini:** çayırda oyuncu varken ~8 dakikada bir, bir oyuncunun yakınında belirir ve duyurulur
+  (mini haritada parlayan sarı nokta). Saldırmaz, oyuncudan kaçar, 60 saniye içinde yakalanmazsa kaybolur.
+  Yakalayan herkes seviyesine göre bol altın ve kesin bir Nadir (bazen Efsanevi) eşya alır; tek başına
+  yetişmek zordur, grupla ya da Atılma ile köşeye sıkıştırmak gerekir.
 - **Görevler:** kampın batısındaki Kâhin seviyene göre görev verir ("6 Kurt avla", "Kadim Dev'i yen" gibi).
   Bitince altın, XP ve bir eşya ödülü.
 - **Yetenekler:** Kasırga (Sv 3, çevredeki her canavara vurur), Atılma (Sv 5, kısa süre hasar almaz),
@@ -120,7 +133,7 @@ godot --path . -- --join=127.0.0.1 --bot         # kendi kendine oynayan test bo
 godot --path . -- --foto                         # görsel kontrol: user://foto_*.png yazar ve kapanır
 ```
 Sunucu için ek bayraklar: `--kayit=user://baska.json` (kayıt dosyası), `--boss-sure=60` (boss aralığı, sn),
-`--bolge-boss-sure=60` (Ejderha/Kraken aralığı, sn),
+`--bolge-boss-sure=60` (Ejderha/Kraken aralığı, sn), `--goblin-sure=120` (Hazine Goblini aralığı, sn),
 `--test-modu` (ganimet şansı 6 kat, görevler 2 canavarlık), `--gun-suresi=60` (oyun içi bir günün saniyesi;
 istemcilere girişte bildirilir). Her iki tarafta: `--konum-log` (oyuncu konumlarını zaman damgasıyla yazar; senkron ölçümü için). İstemci için: `--key=abc12345` (kayıt anahtarını
 elle ver; diske yazılmaz), `--sifre=gizli` (hesap şifresi), `--bot-pvp` (test botu PvP açıp dövüşür), `--bot-davet=Ad`
@@ -166,6 +179,7 @@ Betik çalışmazsa bir kereliğine `powershell -ExecutionPolicy Bypass -File .\
 | `scripts/zones.gd`, `scripts/zone_ground.gd`, `scripts/portal.gd`, `scripts/lava_pool.gd` | Bölgeler, adalar, zemin çizimi, portallar, lav gölleri |
 | `scripts/minimap.gd`, `scripts/market_ui.gd`, `scripts/projectile.gd` | Mini harita / dünya haritası, market penceresi, mermi görüntüsü |
 | `scripts/party_ui.gd`, `scripts/leaderboard_ui.gd` | Grup paneli ve çağrı kutusu, sıralama tablosu (gruplar ve sohbet komutları `network.gd`'de) |
+| `scripts/smith_ui.gd`, `scripts/achievements.gd`, `scripts/achievements_ui.gd` | Demirci penceresi; başarım/unvan tablosu ve K penceresi (denetim `player.gd`'de, sunucuda) |
 | `scripts/daynight.gd` | Gün/gece rengi (`CanvasModulate`) ve gece yanan ışıklar |
 | `scripts/enemy.gd` | Sunucu otoriteli yapay zeka; istemciler sadece interpolasyon yapıp çizer |
 | `scripts/hud.gd`, `scripts/inventory_ui.gd`, `scripts/skillbar.gd` | Oyun içi arayüz, çanta, yetenek çubuğu |
